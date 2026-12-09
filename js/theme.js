@@ -9,7 +9,8 @@
 */
 window.THEME = {
   id: 'mining',
-  gameTitle: 'Deep Delve',
+  gameTitle: 'MINED',
+  subtitle: 'an 8-bit mining game',
   tagline: 'Two mine shafts. One race to the bottom of the world. Answer fast and drop deep.',
 
   // The world is drawn as chunky pixel art. targetHeight = how many big
@@ -69,6 +70,7 @@ window.THEME = {
 
   // Layers from the surface downward. `from` is the depth in meters where
   // the layer starts. Deeper layers have rarer, more valuable minerals.
+  // rock / cave / darkness: palettes for the animated title screen (js/title.js).
   // features: decorations in the caves (roots, bones, stalactites,
   //           stalagmites, mushrooms, crystals, ruins).
   // glow / glowKind: glowing things in the rock (moss, crystal, magma, rune).
@@ -76,6 +78,7 @@ window.THEME = {
   layers: [
     {
       name: 'Topsoil', from: 0, top: '#7a5230', bottom: '#5e3d22', speck: '#a07a4e',
+      rock: ['#3b2415', '#5e3d22', '#7a5230', '#a07a4e'], cave: ['#140b06', '#22150c', '#2e1d12'], darkness: 0.25,
       features: ['roots', 'bones'], pool: 'water',
       minerals: [
         { name: 'Coal', color: '#2b2b2b', value: 5, weight: 6 },
@@ -85,6 +88,7 @@ window.THEME = {
     },
     {
       name: 'Clay & Gravel', from: 45, top: '#9a6b4a', bottom: '#7d5236', speck: '#c4a07c',
+      rock: ['#4a2c1c', '#7d5236', '#9a6b4a', '#c4a07c'], cave: ['#170e09', '#26180f', '#342216'], darkness: 0.4,
       features: ['stalactites', 'bones'], pool: 'water',
       minerals: [
         { name: 'Copper', color: '#d9853b', value: 10, weight: 4 },
@@ -95,6 +99,7 @@ window.THEME = {
     },
     {
       name: 'Limestone Caves', from: 110, top: '#a9a296', bottom: '#7f786c', speck: '#d8d2c4',
+      rock: ['#4a463e', '#7f786c', '#a9a296', '#d8d2c4'], cave: ['#12110d', '#1f1d18', '#2c2a23'], darkness: 0.5,
       features: ['stalactites', 'stalagmites'], pool: 'water',
       minerals: [
         { name: 'Iron', color: '#b8705f', value: 15, weight: 3 },
@@ -105,6 +110,7 @@ window.THEME = {
     },
     {
       name: 'Granite Depths', from: 200, top: '#6e6a75', bottom: '#4b4752', speck: '#c9a3b8',
+      rock: ['#24212b', '#3f3b47', '#5e5a68', '#8c8898'], cave: ['#0e0c12', '#18151e', '#221e2a'], darkness: 0.62,
       features: ['stalactites', 'stalagmites', 'mushrooms'], pool: 'water',
       glow: '#9dff7a', glowKind: 'moss',
       minerals: [
@@ -116,6 +122,7 @@ window.THEME = {
     },
     {
       name: 'Crystal Caverns', from: 320, top: '#3b3570', bottom: '#2a2452', speck: '#9be7ff',
+      rock: ['#16123a', '#262052', '#38316e', '#5a50a6'], cave: ['#08061a', '#110e2a', '#1b163c'], darkness: 0.6,
       features: ['crystals', 'stalactites'], pool: 'water',
       glow: '#9be7ff', glowKind: 'crystal',
       minerals: [
@@ -127,6 +134,7 @@ window.THEME = {
     },
     {
       name: 'Magma Veins', from: 470, top: '#4a1f1a', bottom: '#2e1210', speck: '#ff7a2f',
+      rock: ['#1c0a07', '#33130f', '#4f1f18', '#73301f'], cave: ['#0c0403', '#160807', '#220d0a'], darkness: 0.62,
       features: ['stalagmites'], pool: 'lava',
       glow: '#ff7a2f', glowKind: 'magma',
       minerals: [
@@ -138,6 +146,7 @@ window.THEME = {
     },
     {
       name: 'Ancient Vault', from: 650, top: '#1d2b2a', bottom: '#0f1a19', speck: '#5effc8',
+      rock: ['#061010', '#0e1d1c', '#1a302e', '#2c4a46'], cave: ['#030807', '#07100f', '#0c1918'], darkness: 0.72,
       features: ['ruins', 'crystals'], pool: 'water',
       glow: '#5effc8', glowKind: 'rune',
       minerals: [

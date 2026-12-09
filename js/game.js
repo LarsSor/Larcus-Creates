@@ -78,40 +78,25 @@
   function darkAt(y) { return clamp((y - 3) / T.world.darkDepth, 0, 1) * T.world.maxDark; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  /* ================= 2. Sound (tiny synth beeps, no files) ================= */
+  /* ================= 2. Sound ================= */
+  // The chiptune engine lives in js/sfx.js (window.Sfx, with the Sound on/off
+  // buttons). These are the game's named sounds, built from its pieces.
+  var Chip = window.Sfx;
   var Sfx = {
-    ctx: null, on: true,
-    out: function () {
-      if (!this.on) return null;
-      try { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
-      return this.ctx;
-    },
-    tone: function (freq, dur, type, vol, delay, toFreq) {
-      var c = this.out(); if (!c) return;
-      try {
-        var t = c.currentTime + (delay || 0);
-        var o = c.createOscillator(), g = c.createGain();
-        o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
-        if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, t + dur);
-        g.gain.setValueAtTime(vol || 0.04, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur);
-      } catch (e) { /* sound is optional */ }
-    },
-    right: function () { this.tone(520, 0.1, 'square'); this.tone(780, 0.14, 'square', 0.04, 0.08); },
-    dash: function () { this.tone(160, 0.35, 'sawtooth', 0.018, 0, 700); this.tone(90, 0.4, 'triangle', 0.04, 0, 220); },
-    wrong: function () { this.tone(140, 0.3, 'sawtooth', 0.05); this.tone(70, 0.4, 'triangle', 0.06, 0.05); },
-    ore: function () { this.tone(1100 + Math.random() * 500, 0.07, 'sine', 0.025); },
-    fight: function () { this.tone(220, 0.06, 'triangle', 0.06); this.tone(330, 0.06, 'triangle', 0.05, 0.07); },
-    win: function () { [523, 784].forEach(function (f, i) { Sfx.tone(f, 0.12, 'square', 0.04, i * 0.08); }); },
-    layer: function () { [392, 523, 659].forEach(function (f, i) { Sfx.tone(f, 0.18, 'triangle', 0.05, i * 0.1); }); },
-    tick: function () { this.tone(880, 0.05, 'sine', 0.03); },
-    end: function () { [523, 659, 784, 1046].forEach(function (f, i) { Sfx.tone(f, 0.25, 'square', 0.04, i * 0.13); }); }
+    tone: function (f, d, type, vol, delay, slide) { Chip.tone(f, d, type, vol, delay, slide); },
+    right: function () { Chip.good(); },
+    dash: function () { Chip.tone(160, 0.35, 'sawtooth', 0.018, 0, 700); Chip.noise(0.4, 0.025, 0.05, 1500); },
+    wrong: function () { Chip.bad(); Chip.thud(); },
+    ore: function () { Chip.coin(); },
+    fight: function () { Chip.thud(); Chip.play([12, 19], 0.06, 'square', 0.03, 0.05); },
+    layer: function () { Chip.jingle(); },
+    tick: function () { Chip.tick(); },
+    end: function () { Chip.fanfare(); }
   };
 
   /* ================= 3. Menu ================= */
   var settings = { opponent: 'bot', match: 'timed-90', category: 'mixed', difficulty: 'normal' };
-  document.title = T.gameTitle + ' - quiz cave race';
+  document.title = T.gameTitle + (T.subtitle ? ' - ' + T.subtitle : '');
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
 
@@ -137,9 +122,6 @@
   $('#again').addEventListener('click', startMatch);
   $('#to-menu').addEventListener('click', toMenu);
   $('#quit').addEventListener('click', toMenu);
-  $('#mute').addEventListener('click', function () {
-    Sfx.on = !Sfx.on; this.textContent = 'Sound: ' + (Sfx.on ? 'on' : 'off');
-  });
 
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
@@ -721,7 +703,7 @@
       if (!match || match.id !== id) { ov.classList.add('hidden'); return; }
       num.textContent = n > 0 ? n : T.words.go;
       num.style.animation = 'none'; void num.offsetWidth; num.style.animation = '';
-      Sfx.tone(n > 0 ? 440 : 880, 0.15, 'square', 0.05);
+      Chip.count(n === 0);
       if (n > 0) { n--; setTimeout(step, 800); }
       else {
         setTimeout(function () { ov.classList.add('hidden'); }, 500);
@@ -951,6 +933,7 @@
     var now = performance.now();   // same clock as the countdown and answer timers
     var dt = Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
     frameNo++;
+    if ($('#menu').classList.contains('active') && window.Title) window.Title.draw(now / 1000);
     if (match && world && $('#play').classList.contains('active')) {
       match.t += dt;
       if (match.state === 'playing') {
