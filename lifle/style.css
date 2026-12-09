@@ -1,5 +1,5 @@
 /* LIFLE styles. Layers from back to front:
-   scenes (0) < birth view (1) < screens (5) < points (25) < eyelids (30) < white-out (35) < modal (40) < toast (50) */
+   scenes (0) < screens (5) < points (25) < eyelids (30) < white-out (35) < caption (36) < modal (40) < mute (45) < toast (50) */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
@@ -43,23 +43,92 @@ button, input { font: inherit; }
 #menu::before { width: 220px; height: 220px; left: 8%; bottom: 10%; background: radial-gradient(circle, #ff9de2, transparent 70%); }
 #menu::after { width: 300px; height: 300px; right: 6%; top: 8%; background: radial-gradient(circle, #6ec6ff, transparent 70%); animation-duration: 18s; }
 @keyframes float { to { transform: translate(40px, -30px) scale(1.15); } }
-.menu-card { position: relative; z-index: 1; width: min(440px, 100%); text-align: center; display: flex; flex-direction: column; gap: 14px; }
-.logo {
-  margin: 0; font-size: clamp(64px, 18vw, 110px); line-height: 1; letter-spacing: .06em; font-weight: 900;
-  background: linear-gradient(90deg, #6ec6ff, #ff9de2 35%, #ffcc3d 65%, #ff8a5c);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.tagline { margin: 0; font-size: 18px; line-height: 1.4; color: #d9d4ee; }
-.menu-day { margin: 6px 0 4px; color: #a49dc4; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
-.menu-note { margin: 0; min-height: 22px; color: #d9d4ee; }
-.menu-note b { color: #ffcc3d; font-variant-numeric: tabular-nums; }
+.menu-card { position: relative; z-index: 1; width: min(500px, 100%); text-align: center; display: flex; flex-direction: column; gap: 16px; }
+.menu-card .btn { font-size: 20px; padding: 16px 28px; }
 
-/* ---------- Scenes ---------- */
-#scenes { position: fixed; inset: 0; z-index: 0; background: #000; transition: filter 4s ease; }
-#scenes.dying { filter: blur(5px) saturate(.35) brightness(1.15); }
-.scene { position: absolute; inset: 0; display: none; }
+/* The logo: each letter rises in, then floats gently in a slow wave. The colours shimmer across. */
+.logo { margin: 0; font-size: clamp(72px, 21vw, 128px); line-height: 1; letter-spacing: .06em; font-weight: 900; display: flex; justify-content: center; }
+.logo span {
+  display: inline-block;
+  background: linear-gradient(90deg, #6ec6ff, #ff9de2, #ffcc3d, #ff8a5c, #6ec6ff) 0 0 / 500% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: letter-in .9s cubic-bezier(.2,1.4,.4,1) backwards, letter-float 4.5s ease-in-out 1s infinite alternate, shimmer 12s linear infinite;
+}
+.logo span:nth-child(1) { background-position-x: 0%; animation-delay: .05s, 1s, 0s; }
+.logo span:nth-child(2) { background-position-x: 25%; animation-delay: .15s, 1.3s, -1s; }
+.logo span:nth-child(3) { background-position-x: 50%; animation-delay: .25s, 1.6s, -2s; }
+.logo span:nth-child(4) { background-position-x: 75%; animation-delay: .35s, 1.9s, -3s; }
+.logo span:nth-child(5) { background-position-x: 100%; animation-delay: .45s, 2.2s, -4s; }
+@keyframes letter-in { from { opacity: 0; transform: translateY(40px) scale(.6); } }
+@keyframes letter-float { to { transform: translateY(-7px); } }
+@keyframes shimmer { to { background-position-x: -400%; } }
+
+/* The life line: a light runs from age 7 to 80, each age lights up as it passes. */
+.lifeline { width: min(380px, 92%); margin: -4px auto 0; overflow: visible; display: block; }
+.ll-base { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 2; stroke-linejoin: round; }
+.ll-trace { fill: none; stroke: url(#ll-grad); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 100; animation: ll-trace 7s linear infinite; filter: drop-shadow(0 0 4px rgba(255,180,220,.6)); }
+@keyframes ll-trace { 0% { stroke-dashoffset: 100; opacity: 1; } 80% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.ll-dots circle { fill: #3a3456; stroke: rgba(255,255,255,.25); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: ll-dot 7s ease-out infinite; }
+.ll-dots circle:nth-child(2) { animation-delay: 1.4s; } .ll-dots circle:nth-child(3) { animation-delay: 2.8s; }
+.ll-dots circle:nth-child(4) { animation-delay: 4.2s; } .ll-dots circle:nth-child(5) { animation-delay: 5.6s; }
+@keyframes ll-dot { 0% { fill: #fff; transform: scale(1.9); } 8% { fill: #ffcc3d; transform: scale(1.1); } 60% { fill: #ffcc3d; } 75%, 100% { fill: #3a3456; transform: scale(1); } }
+.ll-ages text { fill: #8c84b0; font-size: 11px; font-weight: 700; text-anchor: middle; font-family: inherit; }
+.ll-spark { fill: #fff; filter: drop-shadow(0 0 6px #fff); animation: ll-spark 7s linear infinite; }
+@keyframes ll-spark { 0% { transform: translateX(0); opacity: 1; } 80% { transform: translateX(360px); opacity: 1; } 92%, 100% { transform: translateX(360px); opacity: 0; } }
+
+.tagline { margin: 0; font-size: clamp(20px, 5vw, 24px); line-height: 1.4; color: #e4dff5; }
+.menu-day { margin: 4px 0 2px; color: #a49dc4; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
+.menu-note { margin: 0; min-height: 24px; color: #d9d4ee; font-size: 17px; }
+.menu-stats:empty { display: none; }
+.menu-stats { margin: -6px 0 0; color: #a49dc4; font-size: 15px; font-weight: 700; }
+.menu-stats b { color: #ffb36b; }
+.menu-note b { color: #ffcc3d; font-variant-numeric: tabular-nums; }
+.name-row { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: left; }
+.name-row label { font-size: 15px; font-weight: 700; color: #a49dc4; letter-spacing: .06em; text-transform: uppercase; }
+#name {
+  border: 0; border-radius: 14px; padding: 14px 16px; font-size: 22px; font-weight: 700; text-align: center;
+  background: rgba(255,255,255,.1); color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); outline: none;
+}
+#name::placeholder { color: rgba(255,255,255,.45); }
+#name:focus { box-shadow: inset 0 0 0 3px #ffcc3d; }
+#name.shake { animation: shake .35s; }
+
+/* ---------- Scenes ----------
+   Each scene is a stack of SVG layers (scenes/*.js). Layers further back are
+   blurred (depth of field) and move less when you move the mouse (parallax). */
+#scenes { position: fixed; inset: 0; z-index: 0; background: #000; transition: filter 4s ease; --px: 0; --py: 0; }
+#scenes.dying { filter: blur(6px) saturate(.25) brightness(1.1) !important; }
+.scene { position: absolute; inset: 0; display: none; overflow: hidden; }
 .scene.active { display: block; }
-.scene-svg { width: 100%; height: 100%; display: block; }
+.scene .layer {
+  position: absolute; inset: 0; will-change: transform;
+  transform: translate(calc(var(--px) * var(--d, 0) * -40px), calc(var(--py) * var(--d, 0) * -24px)) scale(1.05);
+  transition: transform .6s cubic-bezier(.2,.7,.3,1);
+}
+.scene svg { width: 100%; height: 100%; display: block; }
+.scene svg * { transform-box: view-box; }
+
+/* Shared scene animations (scenes add their own in their css) */
+@keyframes drift { from { transform: translateX(-90px); } to { transform: translateX(140px); } }
+@keyframes swing { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes hop { to { transform: translateY(-8px); } }
+@keyframes bob { to { transform: translateY(-16px); } }
+@keyframes flap { to { transform: scaleX(.35); } }
+@keyframes flutter { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(80px, -60px); } 50% { transform: translate(40px, -130px); } 75% { transform: translate(-50px, -70px); } }
+@keyframes twinkle { to { opacity: .2; } }
+@keyframes glow { to { opacity: .7; } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(10px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-50px); } }
+@keyframes notif { 0%, 55% { opacity: 0; transform: translateY(20px); } 62%, 90% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+@keyframes flicker { 0%, 100% { opacity: 1; } 71% { opacity: .5; } 72% { opacity: 1; } 74% { opacity: .6; } 75% { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rock { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+@keyframes birds { from { transform: translateX(-800px); } to { transform: translateX(1200px); } }
+/* People in every scene blink and breathe (see K.person in scenes/kit.js) */
+.k-blink { animation: kblink 4.7s infinite; }
+@keyframes kblink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.08); } }
+.k-breathe { transform-origin: 0 0; animation: kbreathe 3.6s ease-in-out infinite alternate; }
+@keyframes kbreathe { to { transform: scale(1.012, 1.022); } }
 
 /* ---------- A life stage ---------- */
 #stage {
@@ -117,25 +186,32 @@ button, input { font: inherit; }
   100% { opacity: 0; transform: translate(-50%, -62%) scale(1); }
 }
 
-/* ---------- Birth view, eyelids, white-out ---------- */
-#birth { position: fixed; inset: 0; z-index: 1; display: none; overflow: hidden; background: #f3e6dc; filter: blur(22px) brightness(1.15); }
-#birth.on { display: block; }
-.b-light { position: absolute; left: 50%; top: 18%; width: 70vmax; height: 70vmax; transform: translate(-50%, -50%); background: radial-gradient(circle, #fff 0 18%, #fff6e0 30%, transparent 62%); }
-.b-face { position: absolute; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #e8b89a, #c98f72 70%); }
-.b-face.f1 { width: 34vmin; height: 42vmin; left: 18%; top: 34%; animation: sway 5s ease-in-out infinite alternate; }
-.b-face.f2 { width: 30vmin; height: 38vmin; right: 16%; top: 40%; background: radial-gradient(circle at 50% 45%, #d9a184, #a8735a 70%); animation: sway 6s ease-in-out infinite alternate-reverse; }
-@keyframes sway { to { transform: translate(3vmin, -2vmin) rotate(4deg); } }
-
-/* Eyelids: one eye-shaped opening in a sea of black. scaleY 0 = shut, 1.3 = wide open. */
-#lids { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
-.eye {
-  position: absolute; left: 50%; top: 50%; width: 150vw; height: 150vh; border-radius: 50%;
-  box-shadow: 0 0 7vmin 160vmax #000; transform: translate(-50%, -50%) scaleY(1.3);
-  will-change: transform;
+/* ---------- Eyelids, captions, white-out ----------
+   The lids are an SVG drawn every frame by game.js: an eye-shaped opening with
+   soft edges. Closed lids glow warm red when bright light shines through them. */
+#lids { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none; }
+#lids.on { display: block; }
+#lids svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#caption {
+  position: fixed; left: 50%; top: max(9%, 60px); z-index: 36; transform: translateX(-50%);
+  width: min(90vw, 760px); text-align: center; pointer-events: none;
+  font-size: clamp(24px, 5vw, 44px); font-weight: 900; line-height: 1.15;
+  color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 30px rgba(0,0,0,.5);
+  opacity: 0; transition: opacity .9s;
 }
-#lids.open { display: none; }
+#caption.show { opacity: 1; }
+#caption.mid { top: 50%; transform: translate(-50%, -50%); }
+#caption small { display: block; margin-top: 8px; font-size: .5em; font-weight: 700; opacity: .8; }
 
 #whiteout { position: fixed; inset: 0; z-index: 35; background: #fff; opacity: 0; pointer-events: none; }
+
+/* Sound on/off */
+#mute {
+  position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); z-index: 45;
+  width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-size: 20px; line-height: 44px;
+  background: rgba(20,18,31,.55); color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25);
+}
+#mute:hover { background: rgba(20,18,31,.75); }
 
 /* ---------- Results ---------- */
 #results {
@@ -163,6 +239,16 @@ button, input { font: inherit; }
 .res-actions { display: flex; gap: 12px; justify-content: center; margin: 22px 0 8px; flex-wrap: wrap; }
 .next { color: #4a4466; margin: 8px 0 0; }
 .next b { font-variant-numeric: tabular-nums; color: #1d1a2b; }
+.res-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: -8px 0 20px; }
+.res-stats div { background: #fff; border-radius: 14px; padding: 8px 14px; min-width: 84px; box-shadow: 0 3px 12px rgba(60,40,120,.08); }
+.res-stats b { display: block; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.res-stats span { font-size: 12px; color: #7a6fa0; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.res-top { margin: 6px 0 0; font-size: 14px; color: #5a5278; }
+.res-top b { color: #1d1a2b; font-weight: 700; }
+.res-name { margin: 4px 0 0; color: #4a4466; font-weight: 700; font-size: 18px; }
+/* On the light results page the see-through ghost button would be white on white. */
+#results .btn.ghost { background: #fff; color: #3a2f66; box-shadow: inset 0 0 0 2px #b9aee0, 0 4px 0 #d9d2f0; }
+#results .btn.ghost:hover { background: #f3efff; }
 
 /* ---------- Modal + toast ---------- */
 .modal { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8,6,16,.7); }
@@ -178,64 +264,17 @@ button, input { font: inherit; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Scene animations ---------- */
-.scene-svg * { transform-box: view-box; }
-/* Kid */
-.k-rays { transform-origin: 1380px 140px; animation: spin 40s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.k-cloud.c1 { animation: drift 38s ease-in-out infinite alternate; }
-.k-cloud.c2 { animation: drift 52s ease-in-out infinite alternate-reverse; }
-@keyframes drift { from { transform: translateX(-90px); } to { transform: translateX(140px); } }
-.k-swing { animation: swing 2.4s ease-in-out infinite alternate; }
-.k-swing.s2 { animation-duration: 3.1s; animation-delay: -1.2s; opacity: .95; }
-@keyframes swing { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
-.k-ball { animation: bounce 1.3s cubic-bezier(.3,0,.7,1) infinite alternate; }
-@keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-120px); } }
-.k-fly { animation: flutter 9s ease-in-out infinite; }
-.k-wings { transform-origin: 701px 420px; animation: flap .18s linear infinite alternate; }
-@keyframes flap { to { transform: scaleX(.35); } }
-@keyframes flutter {
-  0% { transform: translate(0, 0); } 25% { transform: translate(120px, -60px); }
-  50% { transform: translate(40px, -130px); } 75% { transform: translate(-80px, -50px); } 100% { transform: translate(0, 0); }
-}
-/* Teen */
-.t-skater { animation: skate 7s linear infinite; }
-@keyframes skate { from { transform: translate(-250px, 660px); } to { transform: translate(1850px, 660px); } }
-.t-bob { animation: bob .5s ease-in-out infinite alternate; }
-@keyframes bob { to { transform: translateY(-6px); } }
-.t-myboard { transform-origin: 800px 900px; animation: rock 3s ease-in-out infinite alternate; }
-@keyframes rock { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
-.t-birds { animation: birds 26s linear infinite; }
-@keyframes birds { from { transform: translateX(-800px); } to { transform: translateX(1200px); } }
-/* Adult */
-.a-cursor { animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.a-steam { animation: steam 3s ease-in-out infinite; }
-.a-steam.s2 { animation-delay: -1.5s; }
-@keyframes steam { 0% { opacity: 0; transform: translateY(10px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-40px); } }
-.a-notif { animation: notif 7s ease-in-out infinite; }
-@keyframes notif { 0%, 55% { opacity: 0; transform: translateY(20px); } 62%, 90% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
-.a-flicker { animation: flicker 6s steps(1) infinite; }
-@keyframes flicker { 0%, 100% { opacity: 1; } 71% { opacity: .5; } 72% { opacity: 1; } 74% { opacity: .6; } 75% { opacity: 1; } }
-/* Elderly */
-.e-cell { fill: #8fa595; transition: fill .3s; }
-.e-cell.lit { fill: #ffd35c; }
-.e-ball.pop { animation: ballpop .5s ease-out; }
-@keyframes ballpop { 0% { transform: scale(.6); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }
-.e-lamp.l1 { animation: lamp 4s ease-in-out infinite alternate; }
-.e-lamp.l2 { animation: lamp 5s ease-in-out infinite alternate-reverse; }
-@keyframes lamp { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
-.e-glow { animation: glow 3s ease-in-out infinite alternate; }
-@keyframes glow { to { opacity: .75; } }
-
 /* ---------- Phones ---------- */
 @media (max-width: 560px) {
   .prompt-box { padding: 16px 18px; border-radius: 18px; }
+  .stage-meta { margin: 0 46px; flex-wrap: wrap; justify-content: center; text-align: center; }
+  #mute { width: 38px; height: 38px; line-height: 38px; font-size: 17px; }
   .answer-bar { padding: 8px; gap: 8px; }
   #answer { font-size: 18px; padding: 12px; }
   .answer-bar .btn { padding: 12px 16px; font-size: 16px; }
   .res-total { font-size: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scene-svg *, #menu::before, #menu::after, .b-face { animation: none !important; }
+  .scene svg *, #menu::before, #menu::after, .logo span, .lifeline * { animation: none !important; }
+  .scene .layer { transition: none; transform: scale(1.05); }
 }

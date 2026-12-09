@@ -6,8 +6,8 @@
     2. Answer matching (forgiving) + scoring
     3. Percentile (one function, swap for a real leaderboard later)
     4. Saving today's life (localStorage)
-    5. Screens + effects (eyelids, white-out, points)
-    6. The life: birth -> 4 stages -> death -> results
+    5. Your name, today's scenes, eyelids, effects (sound is in audio.js)
+    6. The life: birth -> 5 stages -> death -> results
     7. Results, sharing, countdown, menu
 */
 (function () {
@@ -21,16 +21,18 @@
       ranks: ['Confused Kid', 'Clueless Kid', 'Normal Kid', 'Clever Kid', 'Gifted Kid'] },
     { id: 'teen', name: 'Teen', plural: 'teens', age: 16, emoji: '🛹', color: '#ff9de2',
       ranks: ['Lost Teen', 'Clueless Teen', 'Regular Teen', 'Cool Teen', 'Certified Teen'] },
-    { id: 'adult', name: 'Adult', plural: 'adults', age: 35, emoji: '💼', color: '#9fb3c8',
-      ranks: ['Lost Adult', 'Struggling Adult', 'Average Adult', 'Sharp Adult', 'Model Adult'] },
+    { id: 'young', name: 'Young Adult', plural: 'young adults', age: 25, emoji: '☕', color: '#b9a8ff',
+      ranks: ['Lost Twentysomething', 'Clueless Grad', 'Average Twentysomething', 'Savvy Twentysomething', 'Peak Twentysomething'] },
+    { id: 'older', name: 'Older Adult', plural: 'older adults', age: 45, emoji: '💼', color: '#9fc8b8',
+      ranks: ['Lost Adult', 'Frazzled Adult', 'Average Adult', 'Seasoned Adult', 'Model Adult'] },
     { id: 'elder', name: 'Elderly', plural: 'elders', age: 80, emoji: '👵', color: '#ffc98a',
       ranks: ['Lost Elder', 'Forgetful Elder', 'Steady Elder', 'Seasoned Elder', 'Wise Elder'] }
   ];
   // 0-24, 25-49, 50-74, 75-89, 90-100
   const tierOf = (pts) => (pts >= 90 ? 4 : pts >= 75 ? 3 : pts >= 50 ? 2 : pts >= 25 ? 1 : 0);
   const LIFE_TITLES = [
-    [400, 'A Perfect Life'], [340, 'A Legendary Life'], [280, 'A Life Well Lived'],
-    [200, 'A Pretty Good Life'], [120, 'A Bumpy Life'], [0, 'A Very Strange Life']
+    [500, 'A Perfect Life'], [440, 'A Legendary Life'], [370, 'A Life Well Lived'],
+    [290, 'A Pretty Good Life'], [200, 'A Bumpy Life'], [100, 'A Chaotic Life'], [0, 'A Very Strange Life']
   ];
   const lifeTitle = (total) => LIFE_TITLES.find(([min]) => total >= min)[1];
 
@@ -83,8 +85,20 @@
     if (w.length >= 3 && w.endsWith('y')) w = w.slice(0, -1) + 'i';
     return w;
   }
+  // Words that mean the same thing are treated as one word everywhere, so every
+  // prompt understands "mom", "mum" and "mother" alike.
+  const SAME = {};
+  [['mum', 'mom', 'mommy', 'mummy', 'mother', 'mama', 'momma'], ['dad', 'daddy', 'father', 'papa'],
+   ['grandma', 'granny', 'nana', 'nan', 'nanna', 'grandmother', 'gran', 'grandmom'],
+   ['grandpa', 'grandad', 'granddad', 'grandfather', 'gramps', 'grampa', 'pops'],
+   ['grandkids', 'grandkid', 'grandchildren', 'grandchild', 'grandson', 'granddaughter', 'grandsons', 'granddaughters'],
+   ['tv', 'television', 'telly'], ['movie', 'movies', 'film', 'films'], ['colour', 'color'], ['favourite', 'favorite'],
+   ['bf', 'boyfriend'], ['gf', 'girlfriend'], ['bff', 'bestie'], ['pic', 'pics', 'picture', 'pictures', 'photo', 'photos'],
+   ['ok', 'okay'], ['grey', 'gray'], ['neighbour', 'neighbor', 'neighbours', 'neighbors'], ['xmas', 'christmas'],
+   ['vid', 'vids', 'video', 'videos'], ['uni', 'university', 'college'], ['mate', 'mates', 'friend', 'friends', 'pal', 'pals', 'buddies', 'buddy']
+  ].forEach((g) => g.forEach((w) => { SAME[w] = g[0]; }));
   function prep(s) {
-    const toks = norm(s).split(' ').filter((t) => t && !STOP.has(t)).map(stem);
+    const toks = norm(s).split(' ').filter((t) => t && !STOP.has(t)).map((t) => SAME[t] || t).map(stem);
     return { toks, flat: toks.join('') };
   }
   function editDistanceAtMost1(a, b) {
@@ -148,7 +162,7 @@
   // There is no server yet, so this estimates from a built-in bell curve of
   // scores. To use a real leaderboard later, replace only this function.
   function percentile(score, scope) {
-    const curve = scope === 'total' ? { mean: 235, sd: 70 } : { mean: 60, sd: 24 };
+    const curve = scope === 'total' ? { mean: 295, sd: 85 } : { mean: 60, sd: 24 };
     const z = (score - curve.mean) / curve.sd;
     // Normal distribution CDF (Abramowitz-Stegun approximation).
     const t = 1 / (1 + 0.2316419 * Math.abs(z));
@@ -159,7 +173,7 @@
   }
 
   /* ================= 4. Saving today's life ================= */
-  const SAVE_KEY = 'lifle-save-v1';
+  const SAVE_KEY = 'lifle-save-v2'; // v2 = five stages
   let today, life; // life = { date, answers: [{ text, points, label }] }
   function loadLife() {
     const now = new Date();
@@ -175,36 +189,122 @@
   }
   const lifeDone = () => life.answers.length >= STAGES.length;
 
-  /* ================= 5. Screens + effects ================= */
+  // Lifetime stats: lives lived, daily streak, best and average score.
+  const STATS_KEY = 'lifle-stats-v1';
+  function loadStats() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(STATS_KEY)); } catch (e) { /* storage blocked */ }
+    return Object.assign({ played: 0, streak: 0, maxStreak: 0, lastDay: null, best: 0, sum: 0 }, st || {});
+  }
+  // A streak only counts if you played yesterday too (or today already).
+  function currentStreak(st) { return st.lastDay === today.day || st.lastDay === today.day - 1 ? st.streak : 0; }
+  function recordLife(total) {
+    const st = loadStats();
+    if (st.lastDay === today.day) return st; // already counted today
+    st.streak = st.lastDay === today.day - 1 ? st.streak + 1 : 1;
+    st.maxStreak = Math.max(st.maxStreak, st.streak);
+    st.lastDay = today.day; st.played += 1; st.sum += total; st.best = Math.max(st.best, total);
+    try { localStorage.setItem(STATS_KEY, JSON.stringify(st)); } catch (e) { /* storage blocked */ }
+    return st;
+  }
+
+  /* ================= 5. Your name, scenes, eyelids, effects ================= */
+  const A = window.LIFLE_AUDIO;
+  const NAME_KEY = 'lifle-name';
+  let playerName = '';
+  try { playerName = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* storage blocked */ }
+  const nm = () => playerName || 'Friend';
+  // Letters, spaces, hyphens and apostrophes only; neat capitalisation.
+  const cleanName = (s) => s.replace(/[^\p{L}\p{M} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14)
+    .replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  const escXML = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   }
-  // Scenes are built once and switched on/off.
+
+  // Each stage has several scenes (scenes/*.js). Every day picks one per stage,
+  // the same for everyone, and never the same scene two days running.
+  const SCENES = window.LIFLE_SCENES;
+  function dailyScene(stageId, day) {
+    const list = SCENES[stageId], n = list.length;
+    if (n < 2) return list[0];
+    const order = (block) => {
+      const rand = seededRandom(hashStr(`scene:${stageId}:${block}`)), o = list.map((_, i) => i);
+      for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+      return o;
+    };
+    const block = Math.floor(day / n), o = order(block);
+    if (o[0] === order(block - 1)[n - 1]) [o[0], o[1]] = [o[1], o[0]];
+    return list[o[((day % n) + n) % n]];
+  }
+
+  // Scenes are built when first needed: a stack of SVG layers, back to front.
   const scenesEl = $('#scenes');
-  STAGES.forEach((s) => {
+  const built = {}, cssAdded = new Set();
+  function buildScene(key, scene) {
+    const have = built[key];
+    if (have && have.scene === scene && have.name === nm()) return have;
+    if (have) have.div.remove();
+    if (!cssAdded.has(scene.id)) {
+      const st = document.createElement('style');
+      st.textContent = scene.css || '';
+      document.head.appendChild(st); cssAdded.add(scene.id);
+    }
     const div = document.createElement('div');
-    div.className = 'scene'; div.id = 'scene-' + s.id;
-    div.innerHTML = window.LIFLE_SCENES[s.id]; // our own SVG markup from scenes.js, never player text
+    div.className = 'scene';
+    scene.layers.forEach((l) => {
+      const ly = document.createElement('div');
+      ly.className = 'layer';
+      ly.style.setProperty('--d', l.depth || 0);
+      ly.dataset.blur = l.blur || 0;
+      // Our own SVG markup from scenes/*.js. The only player text is the name, escaped.
+      ly.innerHTML = l.svg.replace(/\{NAME\}/g, escXML(nm().toUpperCase()));
+      div.appendChild(ly);
+    });
     scenesEl.appendChild(div);
-  });
-  // On tall (portrait) screens only the middle of a scene fits, so centre each
-  // scene on its most interesting part instead (x position in the 1600-wide drawing).
-  const SCENE_FOCUS = { kid: 960, teen: 800, adult: 800, elder: 1100 };
-  function fitScenes() {
-    const portrait = innerWidth < innerHeight;
-    STAGES.forEach((s) => {
-      const svg = document.getElementById('svg-' + s.id);
-      if (svg) svg.setAttribute('viewBox', portrait ? `${SCENE_FOCUS[s.id] - 800} 0 1600 900` : '0 0 1600 900');
+    built[key] = { div, scene, name: nm() };
+    fitScene(built[key]);
+    return built[key];
+  }
+  // On tall (portrait) screens only the middle of a scene fits, so centre it on the
+  // scene's most interesting part. Blur is scaled so depth of field looks the same on any screen.
+  function fitScene(b) {
+    const portrait = innerWidth < innerHeight, scale = Math.max(innerWidth / 1600, innerHeight / 900);
+    b.div.querySelectorAll('.layer').forEach((ly) => {
+      const blur = Number(ly.dataset.blur);
+      ly.style.filter = blur ? `blur(${(blur * scale * 0.55).toFixed(2)}px)` : ''; // light depth of field, kept crisp
+      const svg = ly.querySelector('svg');
+      if (svg) svg.setAttribute('viewBox', portrait ? `${(b.scene.focus || 800) - 800} 0 1600 900` : '0 0 1600 900');
     });
   }
-  window.addEventListener('resize', fitScenes);
-  fitScenes();
+  window.addEventListener('resize', () => Object.values(built).forEach(fitScene));
+  const sceneFor = (stageId) => buildScene(stageId, dailyScene(stageId, today.day));
+
   let sceneNow = null;
-  function setScene(id) {
-    sceneNow = id;
-    scenesEl.querySelectorAll('.scene').forEach((d) => d.classList.toggle('active', d.id === 'scene-' + id));
+  function setScene(key) {
+    sceneNow = key ? built[key] : null;
+    scenesEl.querySelectorAll('.scene').forEach((d) => d.classList.toggle('active', !!sceneNow && d === sceneNow.div));
+    A.ambience(sceneNow ? sceneNow.scene.sound : null);
   }
-  setInterval(() => { if (sceneNow === 'elder') window.LIFLE_SCENE_TICK(scenesEl); }, 2600);
+  // Some scenes change over time (the bingo caller calls a new number, out loud).
+  setInterval(() => {
+    if (!sceneNow || !sceneNow.scene.tick || document.hidden) return;
+    const said = sceneNow.scene.tick(sceneNow.div);
+    if (said && $('#stage').classList.contains('active')) A.say(said, { rate: 0.85, pitch: 0.75, male: true });
+  }, 2800);
+  // Parallax: the world shifts a little as you look around (mouse or finger).
+  window.addEventListener('pointermove', (e) => {
+    scenesEl.style.setProperty('--px', ((e.clientX / innerWidth) * 2 - 1).toFixed(3));
+    scenesEl.style.setProperty('--py', ((e.clientY / innerHeight) * 2 - 1).toFixed(3));
+  }, { passive: true });
+
+  // Pull the whole view in or out of focus (blur in px, brightness).
+  function focusView(blur, bright, ms) {
+    scenesEl.style.transition = `filter ${ms}ms ease-out`;
+    scenesEl.style.filter = `blur(${blur}px) brightness(${bright})`;
+  }
+  function clearFocus() { scenesEl.style.transition = 'none'; scenesEl.style.filter = ''; }
 
   // Fade something's opacity and wait for it.
   function fade(el, to, ms) {
@@ -212,21 +312,65 @@
     const a = el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
     return a.finished.then(() => { el.style.opacity = to; a.cancel(); });
   }
-  // Eyelids: 0 = shut, 1 = wide open. The eye shape stretches open and shut.
-  const lidsEl = $('#lids'), eye = $('.eye');
-  let lidOpen = 1;
-  const eyeTf = (f) => `translate(-50%, -50%) scaleY(${(f * 1.3).toFixed(3)})`;
+
+  /* Eyelids: an eye-shaped opening with soft edges and a dark lash line, redrawn
+     every frame. 0 = shut, 1 = wide open. The upper lid travels further than the
+     lower one, like a real eye. With `lidWarm`, shut lids glow red from bright light. */
+  const lidsEl = $('#lids');
+  lidsEl.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs>
+    <radialGradient id="lid-warm" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#8a2410"/><stop offset=".55" stop-color="#4a0c06"/><stop offset="1" stop-color="#140202"/></radialGradient>
+    <filter id="lid-soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.1 2.4"/></filter>
+    <filter id="lid-lashes" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation=".5 .9"/></filter></defs>
+    <path id="lid-dark" fill="#050303" fill-rule="evenodd" filter="url(#lid-soft)"/>
+    <path id="lid-glow" fill="url(#lid-warm)" fill-rule="evenodd" filter="url(#lid-soft)" opacity="0"/>
+    <path id="lid-lash" fill="none" stroke="#000" stroke-width="3" filter="url(#lid-lashes)"/>
+    <path id="lid-low" fill="none" stroke="#000" stroke-width="1.4" opacity=".6" filter="url(#lid-lashes)"/></svg>`;
+  const lidDark = $('#lid-dark'), lidGlow = $('#lid-glow'), lidLash = $('#lid-lash'), lidLow = $('#lid-low');
+  let lidOpen = 1, lidWarm = 0;
   function setLids(f) {
     lidOpen = f;
-    eye.style.transform = eyeTf(f);
-    lidsEl.classList.toggle('open', f >= 1);
+    lidsEl.classList.toggle('on', f < 0.999);
+    if (f >= 0.999) return;
+    // Quadratic curves from far left to far right; the control point sets how high each lid sits.
+    const up = 50 - f * 84, lo = 50 + f * 60;
+    const cu = 2 * (up - 25), cl = 2 * (lo - 25);
+    const hole = `M-60 50 Q50 ${cu.toFixed(2)} 160 50 Q50 ${cl.toFixed(2)} -60 50 Z`;
+    const d = `M-30 -30 H130 V130 H-30 Z ${hole}`;
+    lidDark.setAttribute('d', d); lidGlow.setAttribute('d', d);
+    lidGlow.setAttribute('opacity', (lidWarm * (1 - f * 0.5)).toFixed(3));
+    lidLash.setAttribute('d', `M-60 50 Q50 ${cu.toFixed(2)} 160 50`);
+    lidLow.setAttribute('d', `M-60 50 Q50 ${cl.toFixed(2)} 160 50`);
   }
-  function lids(to, ms, easing = 'ease-in-out') {
-    lidsEl.classList.remove('open');
-    const a = eye.animate([{ transform: eyeTf(lidOpen) }, { transform: eyeTf(to) }], { duration: ms, easing, fill: 'forwards' });
-    return a.finished.then(() => { setLids(to); a.cancel(); });
+  const EASE = {
+    inOut: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+    out: (t) => 1 - Math.pow(1 - t, 3),
+    in: (t) => t * t * t
+  };
+  function lids(to, ms, ease = 'inOut') {
+    const from = lidOpen, t0 = performance.now();
+    return new Promise((done) => {
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / ms);
+        setLids(from + (to - from) * EASE[ease](k));
+        if (k < 1) next(); else done();
+      };
+      // requestAnimationFrame pauses in background tabs, so fall back to a timer there.
+      const next = () => (document.hidden ? setTimeout(() => step(performance.now()), 50) : requestAnimationFrame(step));
+      next();
+    });
   }
-  const whiteout = $('#whiteout');
+  // A real blink: snaps shut, opens more slowly.
+  async function blink() { await lids(0, 85, 'in'); await sleep(50); await lids(1, 260, 'out'); }
+
+  const whiteout = $('#whiteout'), captionEl = $('#caption');
+  function caption(text, small, mid) {
+    captionEl.textContent = '';
+    if (!text) { captionEl.classList.remove('show'); return; }
+    captionEl.append(text);
+    if (small) { const s = document.createElement('small'); s.textContent = small; captionEl.append(s); }
+    captionEl.classList.toggle('mid', !!mid);
+    captionEl.classList.add('show');
+  }
 
   function flashPoints(res) {
     const el = $('#points');
@@ -236,12 +380,13 @@
     num.className = 'num'; num.textContent = '+' + res.points;
     const sub = document.createElement('div');
     sub.className = 'sub';
-    sub.textContent = res.points >= 100 ? 'Perfect! ' + res.label
+    sub.textContent = res.points >= 100 ? `Perfect, ${nm()}! ${res.label}`
       : res.points >= 75 ? 'Great! ' + res.label
       : res.points >= 40 ? 'Not bad: ' + res.label
-      : res.points > 0 ? 'Hmm, not very age-like' : 'Nobody that age says that!';
+      : res.points > 0 ? 'Hmm, not very age-like' : `Nobody that age says that, ${nm()}!`;
     el.append(num, sub);
     void el.offsetWidth; el.classList.add('show');
+    A.sfx('chime', tierOf(res.points));
     return sleep(1050).then(() => { el.className = 'points'; });
   }
 
@@ -249,34 +394,46 @@
   let busy = false;
 
   async function birth() {
-    // Black, then first blinks at a blurry bright world, then white.
+    // Shut eyes, glowing red from the bright delivery-room light. You cry. Your
+    // eyes squint open a few times while the doctors swim into focus above you.
     show(null);
-    setLids(0);
-    const view = $('#birth');
-    view.classList.add('on');
-    view.style.filter = 'blur(26px) brightness(1.2)';
-    await sleep(700);
-    await lids(0.3, 650); await sleep(350);
-    await lids(0, 260); await sleep(380);
-    view.style.filter = 'blur(16px) brightness(1.25)';
-    await lids(0.6, 550); await sleep(450);
-    await lids(0, 220); await sleep(280);
-    view.style.filter = 'blur(9px) brightness(1.35)';
-    await lids(1, 700, 'ease-out'); await sleep(600);
-    await fade(whiteout, 1, 900);
-    view.classList.remove('on');
+    buildScene('birth', SCENES.birth[0]);
+    lidWarm = 1; setLids(0);
+    focusView(34, 1.7, 0);
+    setScene('birth');
+    A.sfx('cry');
+    await sleep(1500);
+    await lids(0.16, 650, 'out'); await sleep(250);
+    await lids(0, 170, 'in'); await sleep(550);
+    focusView(20, 1.45, 1000);
+    await lids(0.38, 600, 'out'); await sleep(450);
+    A.say("It's a healthy baby!", { rate: 1, pitch: 1.15, interrupt: true });
+    await lids(0.04, 160, 'in'); await sleep(300);
+    focusView(8, 1.18, 1300);
+    await lids(0.7, 750, 'out'); await sleep(550);
+    await lids(0.1, 110, 'in');
+    focusView(0, 1, 1500);
+    await lids(1, 900, 'out');
+    caption(`Welcome to the world, ${nm()}!`);
+    A.say(`Welcome to the world, ${nm()}.`, { rate: 0.95, pitch: 1.05 });
+    await sleep(2800);
+    caption(null);
+    A.sfx('whoosh');
+    await fade(whiteout, 1, 700);
+    lidWarm = 0; clearFocus();
     enterStage(0);
-    await sleep(250);
-    await fade(whiteout, 0, 800);
+    await sleep(200);
+    await fade(whiteout, 0, 700);
+    blink();
   }
 
   function enterStage(i) {
-    const s = STAGES[i], p = today.prompts[i];
+    const s = STAGES[i], p = today.prompts[i], b = sceneFor(s.id);
     setScene(s.id);
     show('stage');
     $('#stage').classList.remove('fade');
     const label = $('#stage-label');
-    label.textContent = `Age ${s.age} · ${s.name}`;
+    label.textContent = `${nm()}, age ${s.age} · ${b.scene.name}`;
     label.classList.remove('pop'); void label.offsetWidth; label.classList.add('pop');
     document.querySelectorAll('.dots i').forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
     const box = $('#prompt');
@@ -299,41 +456,76 @@
     saveLife();
     await flashPoints(res);
     if (i < STAGES.length - 1) {
-      // Growing up is quick: a fast white flash into the next stage.
-      await fade(whiteout, 1, 140);
+      // Growing up is quick: a whoosh and a white flash into the next stage.
+      A.sfx('whoosh');
+      await fade(whiteout, 1, 160);
       enterStage(i + 1);
-      await fade(whiteout, 0, 380);
+      await fade(whiteout, 0, 420);
+      blink();
     } else {
       await death();
     }
   }
 
+  // The heart slows down, beat by beat.
+  async function heartbeats() {
+    const gaps = [850, 950, 1100, 1300, 1550, 1900, 2400, 3000];
+    for (let k = 0; k < gaps.length; k++) { A.sfx('heartbeat', 0.7 - k * 0.07); await sleep(gaps[k]); }
+  }
+
   async function death() {
+    // The world drains of colour; heavy eyelids fight to stay open, then close for good.
     $('#stage').classList.add('fade');
     scenesEl.classList.add('dying');
-    await sleep(500);
-    await lids(0.45, 1200); await sleep(300);
-    await lids(0.85, 800); await sleep(500);
-    await lids(0.2, 1400); await sleep(400);
-    await lids(0.55, 1000); await sleep(300);
-    await lids(0, 1900); await sleep(700);
-    await fade(whiteout, 1, 1400);
-    await sleep(400);
+    heartbeats();
+    await sleep(600);
+    await lids(0.55, 1500); await sleep(300);
+    await lids(0.9, 650, 'out'); await sleep(700);
+    await lids(0.3, 1600); await sleep(400);
+    await lids(0.62, 900, 'out'); await sleep(350);
+    await lids(0.12, 1800); await sleep(300);
+    await lids(0.28, 800, 'out');
+    A.ambience(null);
+    await lids(0, 2300, 'in');
+    await sleep(1400);
+    caption(`${nm()} lived a whole life.`, `LIFLE #${today.number}`, true);
+    await sleep(2600);
+    caption(null);
+    await fade(whiteout, 1, 1300);
+    await sleep(300);
     setLids(1);
     scenesEl.classList.remove('dying');
     setScene(null);
+    recordLife(life.answers.reduce((n, a) => n + a.points, 0));
     renderResults();
     show('results');
-    await fade(whiteout, 0, 1300);
+    A.sfx('chime', 4);
+    await fade(whiteout, 0, 1200);
     busy = false;
+  }
+
+  // Read and remember the name typed on the menu. Returns false if there is none.
+  function takeName() {
+    const input = $('#name'), n = cleanName(input.value);
+    input.value = n;
+    if (!n) {
+      input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+      input.focus(); toast('Type your name first!');
+      return false;
+    }
+    playerName = n;
+    try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* storage blocked */ }
+    return true;
   }
 
   async function play() {
     if (busy) return;
+    A.unlock();
+    if (!takeName()) return;
     if (lifeDone()) { await quickFade(() => { renderResults(); show('results'); }); return; }
     busy = true;
     if (life.answers.length === 0) await birth();
-    else await quickFade(() => enterStage(life.answers.length));
+    else { await quickFade(() => enterStage(life.answers.length)); blink(); }
   }
   async function quickFade(fn) {
     await fade(whiteout, 1, 200); fn(); await fade(whiteout, 0, 350);
@@ -345,12 +537,18 @@
   function renderResults() {
     const total = life.answers.reduce((n, a) => n + a.points, 0);
     $('#res-num').textContent = `LIFLE #${today.number}`;
+    $('#res-name').textContent = `The life of ${nm()}`;
     $('#res-title').textContent = lifeTitle(total);
     $('#res-total').textContent = total;
     const pct = $('#res-pct');
     pct.textContent = 'You lived better than ';
     const b = document.createElement('b'); b.textContent = percentile(total, 'total') + '%';
     pct.append(b, ' of players today');
+
+    const st = loadStats(), stats = $('#res-stats');
+    stats.textContent = '';
+    [[st.played, 'Lives lived'], [currentStreak(st), 'Day streak 🔥'], [st.best, 'Best life'], [st.played ? Math.round(st.sum / st.played) : 0, 'Average']]
+      .forEach(([n, label]) => { const d = el('div'); d.append(el('b', '', String(n)), el('span', '', label)); stats.append(d); });
 
     const list = $('#res-stages');
     list.textContent = '';
@@ -363,7 +561,11 @@
         el('span', 'res-rating', s.ranks[tierOf(a.points)]), el('span', 'res-pts', a.points + ' / 100'));
       const yours = el('p', 'res-line', 'Your answer: '); yours.append(el('b', '', a.text || '(none)'));
       const best = el('p', 'res-line', 'Best answer: '); best.append(el('b', '', bestAnswer(p)));
-      card.append(head, el('p', 'res-q', p.q), yours, best,
+      // The other popular answers, so players learn what people really say.
+      const top = p.groups.slice().sort((x, y) => y.pts - x.pts).filter((g) => g.label !== bestAnswer(p)).slice(0, 4);
+      const tops = el('p', 'res-top', 'Also popular: ');
+      top.forEach((g, k) => { tops.append(el('b', '', g.label), ` ${g.pts}` + (k < top.length - 1 ? ' · ' : '')); });
+      card.append(head, el('p', 'res-q', p.q), yours, best, tops,
         el('p', 'res-sub', `Better than ${percentile(a.points, 'stage')}% of ${s.plural} today`));
       list.append(card);
     });
@@ -384,10 +586,15 @@
       return `${s.emoji} ${sq.repeat(filled)}${'⬜'.repeat(5 - filled)} ${pts}`;
     });
     const url = /^https?:/.test(location.protocol) ? '\n' + location.href.split('#')[0].split('?')[0] : '';
-    return `LIFLE #${today.number} · ${total}/400\n${rows.join('\n')}\n${lifeTitle(total)}${url}`;
+    const streak = currentStreak(loadStats());
+    return `LIFLE #${today.number} · ${total}/500${streak > 1 ? ` · 🔥${streak}` : ''}\n${rows.join('\n')}\nThe life of ${nm()}: ${lifeTitle(total)}${url}`;
   }
   async function share() {
     const text = shareText();
+    // Phones get the native share sheet (Messages, WhatsApp...); computers copy to the clipboard.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
       const ta = document.createElement('textarea');
@@ -422,9 +629,17 @@
       note.append(b);
     } else if (life.answers.length) {
       $('#play').textContent = 'Continue your life';
-      note.textContent = `${life.answers.length} of 4 stages lived. Keep going!`;
+      note.textContent = `${life.answers.length} of ${STAGES.length} stages lived. Keep going!`;
     } else {
       $('#play').textContent = "Live today's life";
+      if (playerName) note.textContent = `Welcome back, ${playerName}! A new life is waiting.`;
+    }
+    $('#name').value = playerName;
+    const st = loadStats(), streak = currentStreak(st), ms = $('#menu-stats');
+    ms.textContent = '';
+    if (st.played) {
+      if (streak > 0) { ms.append('🔥 '); ms.append(el('b', '', `${streak}-day streak`)); ms.append(' · '); }
+      ms.append(`${st.played} ${st.played === 1 ? 'life' : 'lives'} lived · best ${st.best}`);
     }
   }
   setInterval(() => {
@@ -434,9 +649,14 @@
     $('#res-count').textContent = t;
   }, 1000);
 
-  function toMenu() { renderMenu(); show('menu'); setScene(null); }
+  function toMenu() { A.sfx('click'); renderMenu(); show('menu'); setScene(null); }
   $('#play').addEventListener('click', play);
   $('#share').addEventListener('click', share);
+  $('#name').addEventListener('change', () => { const n = cleanName($('#name').value); if (n) { playerName = n; try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ } } });
+  const muteBtn = $('#mute');
+  const drawMute = () => { muteBtn.textContent = A.muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-pressed', String(A.muted)); };
+  muteBtn.addEventListener('click', () => { A.unlock(); A.setMuted(!A.muted); drawMute(); if (sceneNow) A.ambience(sceneNow.scene.sound); });
+  drawMute();
   $('#to-menu').addEventListener('click', toMenu);
   const howto = $('#howto');
   function openHowto() { howto.classList.remove('hidden'); $('#howto-close').focus(); }
@@ -458,5 +678,5 @@
   $('#res-count').textContent = countdownText();
 
   // For testing in the browser console.
-  window.LIFLE = { scoreAnswer, prep, PROMPTS, today: () => today, dailyPrompt, percentile };
+  window.LIFLE = { scoreAnswer, prep, PROMPTS, today: () => today, dailyPrompt, dailyScene, percentile, setLids, lids };
 })();

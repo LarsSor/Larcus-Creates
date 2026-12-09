@@ -2,14 +2,23 @@
 
 A daily browser game: live one whole human life in about two minutes.
 
-You pass through four life stages: **Kid (7)**, **Teen (16)**, **Adult (35)** and **Elderly (80)**.
+You pass through five life stages: **Kid (7)**, **Teen (16)**, **Young Adult (25)**, **Older Adult (45)**
+and **Elderly (80)**.
 Each stage asks one question, and you score by answering the way a typical person *of that age*
 would. "What's your favourite thing to do?" wants "playing" from a kid and "gardening" from a grandparent.
 
-- Every day has a new set of four questions, the same for everyone (like Wordle).
+- You type your name first. You're born (eyes opening on doctors above you), and the game uses your
+  name throughout: the birthday banner, the stage label, captions, results and the share text.
+- Every day has a new set of five questions, the same for everyone (like Wordle). There are 40 per stage (200 in all).
+- Every day also mixes a new set of places: each stage has several scenes, and each day picks one per
+  stage (never the same one two days running). Everyone sees the same places on the same day.
+- Everything has sound: an ambience per scene, a newborn's cry, a slowing heartbeat at the end, and a
+  bingo caller who reads the numbers aloud. All of it is generated in code, with no audio files. The 🔊 button mutes it.
 - One life per day. Coming back the same day shows your results and a countdown to the next LIFLE.
-- Each stage scores out of 100 (400 total), with a rating ("Gifted Kid", "Wise Elder"), a percentile
-  and a life title. **Share** copies an emoji summary.
+- Each stage scores out of 100 (500 total), with a rating ("Gifted Kid", "Wise Elder"), a percentile
+  and a life title. The results also show the other popular answers for each question.
+- Your stats are kept on your device: lives lived, daily streak 🔥, best and average score.
+- **Share** opens the share sheet on phones (or copies to the clipboard on computers): an emoji summary with your streak.
 
 ## Run it
 
@@ -17,17 +26,35 @@ Plain HTML, CSS and JavaScript, no build step. In VS Code, right-click `lifle/in
 **Open with Live Server** (or just open the file in a browser).
 
 To replay today while testing, run this in the browser console and reload:
-`localStorage.removeItem('lifle-save-v1')`
+`localStorage.removeItem('lifle-save-v2')`
+
+Sound starts after the first click (browsers require that). The spoken lines use the browser's
+built-in voices, so they sound different on each device.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `index.html` | The page: menu, stage screen, results, how-to-play panel. |
-| `style.css` | Layout, buttons, eyelids, points flash and all the scene animations. |
-| `prompts.js` | The question bank: 30 prompts per stage, each with accepted answers and points. |
-| `scenes.js` | The four first-person scenes (playground, skatepark, office desk, bingo hall), drawn as SVG. |
-| `game.js` | Daily prompt picking, forgiving answer matching, scoring, percentile, saving, and the whole flow. |
+| `style.css` | Layout, buttons, captions, points flash, scene layers and the shared scene animations. |
+| `prompts.js` | The question bank: 40 prompts per stage, each with accepted answers and points. |
+| `scenes/kit.js` | Drawing helpers every scene uses: people (who blink and breathe), trees, clouds, windows, gradients. Explains the scene format. |
+| `scenes/birth.js` | The delivery room you are born into. |
+| `scenes/kid.js` | Playground, bedroom at night, your 7th birthday party. |
+| `scenes/teen.js` | Skatepark at sunset, school hallway, gaming setup. |
+| `scenes/young.js` | Your first apartment, the coffee shop, a music festival. |
+| `scenes/older.js` | Office desk, kitchen at dinner time, driving home in the rain, your kid's football match. |
+| `scenes/elder.js` | Bingo night, your garden, by the fire. |
+| `audio.js` | All sound, made with the Web Audio API: ambiences, sound effects, speech. |
+| `game.js` | Daily prompt and scene picking, answer matching, scoring, percentile, saving, eyelids and the whole flow. |
+
+## Adding a scene
+
+Add one to the right file in `scenes/` with `K.add('kid', { ... })` (see the top of `scenes/kit.js`).
+A scene is a few SVG layers in a 1600 x 900 drawing, back to front. Each layer has a `depth` (how
+much it moves with the mouse) and an optional `blur` (depth of field). `sound` names an ambience in
+`audio.js`. Write `{NAME}` anywhere in the SVG to show the player's name. Adding a scene changes
+which scene falls on which day, just like adding prompts.
 
 ## Adding or editing prompts
 
@@ -42,12 +69,13 @@ Each prompt in `prompts.js` looks like this:
   players see (for example as the "best answer").
 - Exactly one group scores 100. Other good answers score 40 to 90. Off-age answers can be listed at 0 to 10.
 - Matching ignores case, punctuation, plurals and simple word forms (play / playing / played), and allows
-  one typo in longer words. A group matches if its words appear anywhere in the answer. If one match sits
+  one typo in longer words. Common synonyms count as the same word everywhere (mom / mum / mother,
+  tv / telly, film / movie, uni / college...): see `SAME` in `game.js`. A group matches if its words appear anywhere in the answer. If one match sits
   inside a longer one ("games" inside "video games"), the longer one wins.
 - Don't use commas, `|` or `=` inside an answer.
 
 Each stage cycles through its prompts in a fixed shuffled order, one per day, so nothing repeats for
-30 days. Adding prompts changes that order, so add them before launch, or expect the days to reshuffle.
+40 days. Adding prompts changes that order, so add them before launch, or expect the days to reshuffle.
 
 ## The percentile
 
