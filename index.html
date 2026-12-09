@@ -3,91 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Deep Delve - quiz mining race</title>
+  <title>MINED</title>
+  <link rel="stylesheet" href="css/pixel-font.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div id="app">
 
-    <!-- MENU -->
+    <!-- TITLE -->
     <section id="menu" class="screen active">
+      <canvas id="title-bg" aria-hidden="true"></canvas>
       <div class="menu-card">
-        <h1 id="title">Deep Delve</h1>
+        <h1 id="title" class="sr-only">MINED</h1>
+        <canvas id="logo" aria-hidden="true"></canvas>
         <p id="tagline" class="tagline"></p>
-
-        <div class="opt">
-          <label>Opponent</label>
-          <div class="group" data-group="opponent">
-            <button data-value="bot" class="sel">vs Bot</button>
-            <button data-value="local">vs Friend (same screen)</button>
-          </div>
-        </div>
-
-        <div class="opt">
-          <label>Match</label>
-          <div class="group" data-group="match">
-            <button data-value="timed-60">Timed dig 60s</button>
-            <button data-value="timed-90" class="sel">Timed dig 90s</button>
-            <button data-value="count-7">7 questions</button>
-            <button data-value="count-12">12 questions</button>
-          </div>
-        </div>
-
-        <div class="opt">
-          <label>Questions</label>
-          <div class="group" data-group="category">
-            <button data-value="mixed" class="sel">Mixed</button>
-            <button data-value="math">Math</button>
-            <button data-value="trivia">Trivia</button>
-          </div>
-        </div>
-
-        <div class="opt" id="opt-bot">
-          <label>Bot level</label>
-          <div class="group" data-group="difficulty">
-            <button data-value="easy">Easy</button>
-            <button data-value="normal" class="sel">Normal</button>
-            <button data-value="hard">Hard</button>
-          </div>
-        </div>
-
-        <div class="opt names">
-          <label>Names</label>
-          <input id="name1" maxlength="14" value="Player 1">
-          <input id="name2" maxlength="14" value="Player 2">
-        </div>
-
-        <button id="start" class="big">Start digging</button>
-        <p class="hint" id="controls-hint"></p>
+        <button id="start" class="big">Start</button>
+        <p class="press">Press Enter</p>
+        <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
       </div>
     </section>
 
-    <!-- GAME -->
+    <!-- GAME (to be designed) -->
     <section id="play" class="screen">
       <header class="topbar">
         <button id="quit" class="small">Menu</button>
-        <div id="clock">90</div>
-        <button id="mute" class="small" title="Sound on/off">Sound: on</button>
+        <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
       </header>
-      <div id="arena" class="arena"></div>
-      <div id="countdown" class="overlay hidden"><span id="countdown-num">3</span></div>
-      <div id="results" class="overlay hidden">
-        <div class="results-card">
-          <h2 id="winner">Winner!</h2>
-          <div id="result-cols" class="result-cols"></div>
-          <div class="row">
-            <button id="again" class="big">Play again</button>
-            <button id="to-menu" class="big alt">Menu</button>
-          </div>
-        </div>
-      </div>
+      <div class="placeholder">The new game goes here.</div>
     </section>
 
   </div>
 
-  <!-- Plain scripts (no build step) so the game runs by just opening this file. -->
-  <script src="js/questions.js"></script>
+  <!-- Plain scripts (no build step), loaded in order. -->
   <script src="js/theme.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/font.js"></script>
+  <script src="js/pixel.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/title.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
