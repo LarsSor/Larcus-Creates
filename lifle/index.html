@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14121f">
+  <title>LIFLE - live a whole life every day</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- The four life scenes (filled in from scenes.js) -->
+  <div id="scenes" aria-hidden="true"></div>
+
+  <!-- Birth: the blurry, bright first view of the world -->
+  <div id="birth" aria-hidden="true">
+    <div class="b-light"></div>
+    <div class="b-face f1"></div>
+    <div class="b-face f2"></div>
+  </div>
+
+  <!-- MENU -->
+  <section id="menu" class="screen active">
+    <div class="menu-card">
+      <h1 class="logo">LIFLE</h1>
+      <p class="tagline">Live a whole life in two minutes.<br>A new life every day.</p>
+      <p id="menu-day" class="menu-day"></p>
+      <button id="play" class="btn primary">Live today's life</button>
+      <p id="menu-note" class="menu-note"></p>
+      <button id="howto-open" class="btn ghost">How to play</button>
+    </div>
+  </section>
+
+  <!-- A LIFE STAGE -->
+  <section id="stage" class="screen">
+    <header class="stage-top">
+      <div class="stage-meta">
+        <span id="stage-label">Age 7 · Kid</span>
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div id="prompt" class="prompt-box"></div>
+    </header>
+    <form id="answer-form" class="answer-bar" autocomplete="off">
+      <label for="answer" class="sr-only">Your answer</label>
+      <input id="answer" maxlength="40" placeholder="Type your answer" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <button id="submit" class="btn primary" type="submit">Submit</button>
+    </form>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" class="screen">
+    <div class="results-wrap">
+      <p id="res-num" class="res-num"></p>
+      <h2 id="res-title" class="res-title"></h2>
+      <p class="res-total"><span id="res-total">0</span><small> / 400</small></p>
+      <p id="res-pct" class="res-pct"></p>
+      <div id="res-stages" class="res-stages"></div>
+      <div class="res-actions">
+        <button id="share" class="btn primary">Share</button>
+        <button id="to-menu" class="btn ghost">Main menu</button>
+      </div>
+      <p class="next">Next LIFLE in <b id="res-count">--:--:--</b></p>
+    </div>
+  </section>
+
+  <!-- Points flash, eyelids and the white-out sit above everything -->
+  <div id="points" class="points" aria-live="polite"></div>
+  <div id="lids" class="open" aria-hidden="true"><div class="eye"></div></div>
+  <div id="whiteout" aria-hidden="true"></div>
+
+  <!-- HOW TO PLAY -->
+  <div id="howto" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+    <div class="modal-card">
+      <h2 id="howto-title">How to play</h2>
+      <ol>
+        <li>You live one whole life: <b>Kid</b>, <b>Teen</b>, <b>Adult</b>, then <b>Elderly</b>.</li>
+        <li>Each stage asks you one question. Type a short answer and press <b>Enter</b>.</li>
+        <li>Answer the way a typical person <b>of that age</b> would. A 7-year-old's favourite thing to do is not the same as an 80-year-old's!</li>
+        <li>The most typical answer scores <b>100</b>. Other good answers score 40 to 90. Answers that don't fit the age score little or nothing.</li>
+        <li>Spelling is forgiving: plurals, word forms and small typos are fine.</li>
+        <li>Everyone gets the same four questions each day. You get <b>one life a day</b>, so come back tomorrow for a new one.</li>
+      </ol>
+      <button id="howto-close" class="btn primary">Got it</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <!-- Plain scripts, no build step -->
+  <script src="prompts.js"></script>
+  <script src="scenes.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
