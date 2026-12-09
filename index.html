@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Deep Delve - quiz mining race</title>
+  <title>Deep Delve - quiz cave race</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -26,8 +26,8 @@
         <div class="opt">
           <label>Match</label>
           <div class="group" data-group="match">
-            <button data-value="timed-60">Timed dig 60s</button>
-            <button data-value="timed-90" class="sel">Timed dig 90s</button>
+            <button data-value="timed-60">Timed 60s</button>
+            <button data-value="timed-90" class="sel">Timed 90s</button>
             <button data-value="count-7">7 questions</button>
             <button data-value="count-12">12 questions</button>
           </div>
@@ -57,19 +57,37 @@
           <input id="name2" maxlength="14" value="Player 2">
         </div>
 
-        <button id="start" class="big">Start digging</button>
+        <button id="start" class="big">Start delving</button>
         <p class="hint" id="controls-hint"></p>
       </div>
     </section>
 
-    <!-- GAME -->
+    <!-- GAME: one shared cave world, both explorers in it -->
     <section id="play" class="screen">
-      <header class="topbar">
-        <button id="quit" class="small">Menu</button>
-        <div id="clock">90</div>
-        <button id="mute" class="small" title="Sound on/off">Sound: on</button>
-      </header>
-      <div id="arena" class="arena"></div>
+      <canvas id="world"></canvas>
+
+      <div class="hud">
+        <div class="pcard p0" id="card0">
+          <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
+          <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
+          <div class="ptag"></div>
+        </div>
+        <div class="hud-mid">
+          <div id="clock">90</div>
+          <div class="hud-btns">
+            <button id="quit" class="small">Menu</button>
+            <button id="mute" class="small" title="Sound on/off">Sound: on</button>
+          </div>
+        </div>
+        <div class="pcard p1" id="card1">
+          <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
+          <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
+          <div class="ptag"></div>
+        </div>
+      </div>
+
+      <div id="qbar" class="qbar"></div>
+
       <div id="countdown" class="overlay hidden"><span id="countdown-num">3</span></div>
       <div id="results" class="overlay hidden">
         <div class="results-card">
