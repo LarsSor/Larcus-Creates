@@ -168,11 +168,19 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `tools/make_font.py` | Turns the 5x7 font in `js/font.js` into `css/pixel-font.css`. Run `python tools/make_font.py` after changing the font. |
 | `.github/workflows/pages.yml` | Publishes the game to GitHub Pages when something is merged into `main`. |
 
-### Play online (GitHub Pages)
+### Play online: https://minedgame.ca
 
-Each merge into `main` publishes the game automatically.
-One-time setup: in the repo go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-The link will be `https://larssor.github.io/Larcus-Creates/`.
+The game is hosted on GitHub Pages, at our own domain **[minedgame.ca](https://minedgame.ca)**.
+Each merge into `main` publishes it automatically (Settings → Pages → Source: **GitHub Actions**).
+
+The domain is registered with Cloudflare, whose DNS points it at GitHub: four `A` records for
+`minedgame.ca` (185.199.108.153, .109.153, .110.153, .111.153) and a `CNAME` for `www` to
+`larssor.github.io`, all set to **DNS only** (not proxied) so GitHub can issue the HTTPS
+certificate. The custom domain and **Enforce HTTPS** are set in Settings → Pages. The old
+address, `https://larssor.github.io/Larcus-Creates/`, forwards to the new one.
+
+If the domain ever changes, also update Supabase → Authentication → URL Configuration
+(Site URL and Redirect URLs), or sign-in links won't bring players back to the game.
 Note: GitHub only offers Pages for *private* repos on a paid plan (Pro/Team). On a free
 account the repo needs to be public for Pages to work.
 
