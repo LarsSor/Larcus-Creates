@@ -12,8 +12,8 @@ would. "What's your favourite thing to do?" wants "playing" from a kid and "gard
 - Every day has a new set of five questions, the same for everyone (like Wordle). There are 40 per stage (200 in all).
 - Every day also mixes a new set of places: each stage has several scenes, and each day picks one per
   stage (never the same one two days running). Everyone sees the same places on the same day.
-- Everything has sound: an ambience per scene, a newborn's cry, a slowing heartbeat at the end, and a
-  bingo caller who reads the numbers aloud. All of it is generated in code, with no audio files. The 🔊 button mutes it.
+- Everything has sound: a calm ambience per scene, a soft piano moment at birth, a slowing heartbeat at the end,
+  and the rattle of the bingo cage. It is all generated in code, with no audio files. The 🔊 button mutes it.
 - One life per day. Coming back the same day shows your results and a countdown to the next LIFLE.
 - Each stage scores out of 100 (500 total), with a rating ("Gifted Kid", "Wise Elder"), a percentile
   and a life title. The results also show the other popular answers for each question.
@@ -28,8 +28,10 @@ Plain HTML, CSS and JavaScript, no build step. In VS Code, right-click `lifle/in
 To replay today while testing, run this in the browser console and reload:
 `localStorage.removeItem('lifle-save-v2')`
 
-Sound starts after the first click (browsers require that). The spoken lines use the browser's
-built-in voices, so they sound different on each device.
+Sound starts after the first click (browsers require that). Background sound is made in code and
+kept to things code can make convincingly: rain, fire, wind, room hum, footsteps, cups, soft piano.
+Nothing fakes a human voice; spoken lines appear as captions. To add real recordings (a baby's cry,
+the doctor, a bingo caller), see `sounds/README.md`.
 
 ## Files
 

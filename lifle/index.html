@@ -68,13 +68,14 @@
       <h2 id="res-title" class="res-title"></h2>
       <p class="res-total"><span id="res-total">0</span><small> / 500</small></p>
       <p id="res-pct" class="res-pct"></p>
+      <!-- Countdown sits right under the score so it is visible without scrolling -->
+      <p class="next">Next LIFLE in <b id="res-count">--:--:--</b></p>
       <div id="res-stats" class="res-stats"></div>
       <div id="res-stages" class="res-stages"></div>
       <div class="res-actions">
         <button id="share" class="btn primary">Share</button>
         <button id="to-menu" class="btn ghost">Main menu</button>
       </div>
-      <p class="next">Next LIFLE in <b id="res-count">--:--:--</b></p>
     </div>
   </section>
 
@@ -83,6 +84,7 @@
   <div id="lids" aria-hidden="true"></div>
   <div id="whiteout" aria-hidden="true"></div>
   <div id="caption" aria-live="polite"></div>
+  <div id="skip-hint" aria-hidden="true">Click to skip</div>
   <button id="mute" type="button" aria-label="Sound on or off">🔊</button>
 
   <!-- HOW TO PLAY -->

@@ -212,6 +212,16 @@ button, input { font: inherit; }
   background: rgba(20,18,31,.55); color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25);
 }
 #mute:hover { background: rgba(20,18,31,.75); }
+/* No sound button on the results page: it floated over the cards while scrolling. */
+#results.active ~ #mute { display: none; }
+
+/* "Click to skip" during the birth intro: small and faint, at the bottom. */
+#skip-hint {
+  position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 37; transform: translateX(-50%);
+  color: rgba(255,255,255,.55); font-size: 13px; font-weight: 700; letter-spacing: .06em; pointer-events: none;
+  opacity: 0; transition: opacity .6s;
+}
+#skip-hint.show { opacity: 1; }
 
 /* ---------- Results ---------- */
 #results {
@@ -223,7 +233,7 @@ button, input { font: inherit; }
 .res-title { margin: 6px 0 4px; font-size: clamp(30px, 7vw, 46px); line-height: 1.1; font-weight: 900; }
 .res-total { margin: 0; font-size: 56px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .res-total small { font-size: 24px; color: #7a6fa0; }
-.res-pct { margin: 4px 0 20px; font-size: 18px; color: #4a4466; }
+.res-pct { margin: 4px 0 6px; font-size: 18px; color: #4a4466; }
 .res-pct b { color: #7a3cff; }
 .res-stages { display: grid; gap: 12px; text-align: left; }
 .res-card { background: #fff; border-radius: 18px; padding: 14px 16px; box-shadow: 0 4px 16px rgba(60,40,120,.08); border-left: 8px solid var(--c, #ccc); }
@@ -237,7 +247,7 @@ button, input { font: inherit; }
 .res-line b { color: #1d1a2b; }
 .res-sub { margin: 6px 0 0; font-size: 13px; color: #7a6fa0; }
 .res-actions { display: flex; gap: 12px; justify-content: center; margin: 22px 0 8px; flex-wrap: wrap; }
-.next { color: #4a4466; margin: 8px 0 0; }
+.next { color: #4a4466; margin: 0 0 20px; }
 .next b { font-variant-numeric: tabular-nums; color: #1d1a2b; }
 .res-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: -8px 0 20px; }
 .res-stats div { background: #fff; border-radius: 14px; padding: 8px 14px; min-width: 84px; box-shadow: 0 3px 12px rgba(60,40,120,.08); }
@@ -273,6 +283,10 @@ button, input { font: inherit; }
   #answer { font-size: 18px; padding: 12px; }
   .answer-bar .btn { padding: 12px 16px; font-size: 16px; }
   .res-total { font-size: 46px; }
+}
+/* Narrow phones: drop the stage label below the sound button so they never touch. */
+@media (max-width: 499px) {
+  .stage-meta { margin: 46px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene svg *, #menu::before, #menu::after, .logo span, .lifeline * { animation: none !important; }

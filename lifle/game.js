@@ -95,7 +95,12 @@
    ['tv', 'television', 'telly'], ['movie', 'movies', 'film', 'films'], ['colour', 'color'], ['favourite', 'favorite'],
    ['bf', 'boyfriend'], ['gf', 'girlfriend'], ['bff', 'bestie'], ['pic', 'pics', 'picture', 'pictures', 'photo', 'photos'],
    ['ok', 'okay'], ['grey', 'gray'], ['neighbour', 'neighbor', 'neighbours', 'neighbors'], ['xmas', 'christmas'],
-   ['vid', 'vids', 'video', 'videos'], ['uni', 'university', 'college'], ['mate', 'mates', 'friend', 'friends', 'pal', 'pals', 'buddies', 'buddy']
+   ['vid', 'vids', 'video', 'videos'], ['uni', 'university', 'college'], ['mate', 'mates', 'friend', 'friends', 'pal', 'pals', 'buddies', 'buddy'],
+   // UK / US spellings, so either one matches everywhere
+   ['pyjamas', 'pajamas'], ['colouring', 'coloring'], ['doughnut', 'donut', 'doughnuts', 'donuts'], ['yoghurt', 'yogurt'],
+   ['jewellery', 'jewelry'], ['centre', 'center'], ['travelling', 'traveling'], ['socialise', 'socialize'],
+   ['apologise', 'apologize'], ['humour', 'humor'], ['defence', 'defense'], ['theatre', 'theater'], ['licence', 'license'],
+   ['practise', 'practice'], ['mould', 'mold'], ['neighbourhood', 'neighborhood'], ['flavour', 'flavor'], ['programme', 'program']
   ].forEach((g) => g.forEach((w) => { SAME[w] = g[0]; }));
   function prep(s) {
     const toks = norm(s).split(' ').filter((t) => t && !STOP.has(t)).map((t) => SAME[t] || t).map(stem);
@@ -127,8 +132,10 @@
   }
   // Which group does the answer match? If one match sits inside a longer one
   // ("games" inside "video games"), the longer, more specific match wins.
-  // Otherwise the highest-scoring match wins. Typos only count when nothing
-  // matches exactly (so "toast" never turns into "roast"). Unmatched answers score 0.
+  // If the answer still matches more than one different group, it scores the
+  // LOWEST of them, so listing lots of guesses ("snacks pencils toys books lunch")
+  // never pays off. Typos only count when nothing matches exactly (so "toast"
+  // never turns into "roast"). Unmatched answers score 0.
   function scoreAnswer(text, prompt) {
     const ans = prep(text);
     let hits = [];
@@ -139,8 +146,9 @@
     if (ans.toks.length) { collect(false); if (!hits.length) collect(true); }
     const inside = (a, b) => b.start <= a.start && a.end <= b.end && (b.end - b.start) > (a.end - a.start);
     const kept = hits.filter((h) => !hits.some((o) => o.g !== h.g && inside(h.span, o.span)));
-    const best = kept.reduce((a, h) => (!a || h.g.pts > a.pts ? h.g : a), null);
-    return best ? { points: best.pts, label: best.label } : { points: 0, label: null };
+    // Several different groups matched? Take the lowest-scoring one (anti-listing rule).
+    const pick = kept.reduce((a, h) => (!a || h.g.pts < a.pts ? h.g : a), null);
+    return pick ? { points: pick.pts, label: pick.label } : { points: 0, label: null };
   }
   // Turn "Best, alias = 100 | Other = 80" into groups of prepared aliases.
   const PROMPTS = {};
@@ -171,6 +179,9 @@
     if (z > 0) p = 1 - p;
     return Math.max(1, Math.min(99, Math.round(p * 100)));
   }
+
+  // A perfect stage answer (100) always beats 99% (the bell curve alone would say 95%).
+  const stagePct = (pts) => (pts >= 100 ? 99 : percentile(pts, 'stage'));
 
   /* ================= 4. Saving today's life ================= */
   const SAVE_KEY = 'lifle-save-v2'; // v2 = five stages
@@ -291,7 +302,7 @@
   setInterval(() => {
     if (!sceneNow || !sceneNow.scene.tick || document.hidden) return;
     const said = sceneNow.scene.tick(sceneNow.div);
-    if (said && $('#stage').classList.contains('active')) A.say(said, { rate: 0.85, pitch: 0.75, male: true });
+    if (said && $('#stage').classList.contains('active')) A.bingo(said);
   }, 2800);
   // Parallax: the world shifts a little as you look around (mouse or finger).
   window.addEventListener('pointermove', (e) => {
@@ -346,10 +357,15 @@
     out: (t) => 1 - Math.pow(1 - t, 3),
     in: (t) => t * t * t
   };
+  // Each new eyelid movement gets a number; an older movement still running sees
+  // the number has changed and stops, so two movements never fight each other.
+  let lidRun = 0;
+  const stopLids = () => { lidRun++; };
   function lids(to, ms, ease = 'inOut') {
-    const from = lidOpen, t0 = performance.now();
+    const from = lidOpen, t0 = performance.now(), run = ++lidRun;
     return new Promise((done) => {
       const step = (t) => {
+        if (run !== lidRun) { done(); return; } // a newer movement took over
         const k = Math.min(1, (t - t0) / ms);
         setLids(from + (to - from) * EASE[ease](k));
         if (k < 1) next(); else done();
@@ -392,35 +408,65 @@
 
   /* ================= 6. The life ================= */
   let busy = false;
+  const MAX_WORDS = 5; // longer answers are blocked, so nobody can list every guess
+  const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+  const DEBUG = new URLSearchParams(location.search).has('debug'); // true when the URL has ?debug
+
+  // --- Birth intro, which the player can skip ---
+  let introSkipped = false; // set when the player clicks / taps / presses Enter or Space
+  let introEnded = false;   // guard: the first stage must only ever start once
+  const skipHint = $('#skip-hint');
+  if (matchMedia('(pointer: coarse)').matches) skipHint.textContent = 'Tap to skip'; // phones and tablets
+  function onSkipKey(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); skipIntro(); } }
+  function skipIntro() { if (introEnded || introSkipped) return; introSkipped = true; endIntro(); }
+  function listenForSkip(on) {
+    const how = on ? 'addEventListener' : 'removeEventListener';
+    window[how]('pointerdown', skipIntro); window[how]('keydown', onSkipKey);
+    skipHint.classList.toggle('show', on);
+  }
 
   async function birth() {
     // Shut eyes, glowing red from the bright delivery-room light. You cry. Your
     // eyes squint open a few times while the doctors swim into focus above you.
+    introSkipped = false; introEnded = false;
     show(null);
     buildScene('birth', SCENES.birth[0]);
     lidWarm = 1; setLids(0);
     focusView(34, 1.7, 0);
     setScene('birth');
     A.sfx('cry');
-    await sleep(1500);
-    await lids(0.16, 650, 'out'); await sleep(250);
-    await lids(0, 170, 'in'); await sleep(550);
+    // Start listening a moment later, so the click on "Play" itself doesn't skip.
+    setTimeout(() => { if (!introEnded) listenForSkip(true); }, 300);
+    // Each step waits, then the intro stops here if the player skipped meanwhile.
+    const step = async (p) => { await p; return introSkipped; };
+    if (await step(sleep(1500))) return;
+    if (await step(lids(0.16, 650, 'out'))) return; if (await step(sleep(250))) return;
+    if (await step(lids(0, 170, 'in'))) return; if (await step(sleep(550))) return;
     focusView(20, 1.45, 1000);
-    await lids(0.38, 600, 'out'); await sleep(450);
-    A.say("It's a healthy baby!", { rate: 1, pitch: 1.15, interrupt: true });
-    await lids(0.04, 160, 'in'); await sleep(300);
+    if (await step(lids(0.38, 600, 'out'))) return; if (await step(sleep(450))) return;
+    caption('"It\'s a healthy baby!"', 'the doctor');
+    A.say("It's a healthy baby!", { file: 'doctor1' });
+    if (await step(lids(0.04, 160, 'in'))) return; if (await step(sleep(300))) return;
     focusView(8, 1.18, 1300);
-    await lids(0.7, 750, 'out'); await sleep(550);
-    await lids(0.1, 110, 'in');
+    if (await step(lids(0.7, 750, 'out'))) return; if (await step(sleep(550))) return;
+    if (await step(lids(0.1, 110, 'in'))) return;
     focusView(0, 1, 1500);
-    await lids(1, 900, 'out');
+    if (await step(lids(1, 900, 'out'))) return;
     caption(`Welcome to the world, ${nm()}!`);
-    A.say(`Welcome to the world, ${nm()}.`, { rate: 0.95, pitch: 1.05 });
-    await sleep(2800);
+    if (await step(sleep(2800))) return;
+    await endIntro();
+  }
+
+  // White fade into stage 0. Used by the normal ending and by skipping; runs only once.
+  async function endIntro() {
+    if (introEnded) return;
+    introEnded = true;
+    listenForSkip(false);
     caption(null);
     A.sfx('whoosh');
     await fade(whiteout, 1, 700);
     lidWarm = 0; clearFocus();
+    stopLids(); setLids(1); // cancel any half-finished eyelid movement from the intro
     enterStage(0);
     await sleep(200);
     await fade(whiteout, 0, 700);
@@ -448,10 +494,15 @@
   async function submitAnswer() {
     if (busy) return;
     const input = $('#answer'), text = input.value.trim();
-    if (!text) { input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.focus(); return; }
+    // Shake the box (and optionally show a message) instead of submitting.
+    const reject = (msg) => { input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.focus(); if (msg) toast(msg); };
+    if (!text) { reject(); return; }
+    if (wordCount(text) > MAX_WORDS) { reject(`Keep it short: ${MAX_WORDS} words max!`); return; }
     busy = true;
     input.disabled = true; $('#submit').disabled = true;
     const i = life.answers.length, res = scoreAnswer(text, today.prompts[i]);
+    // Dev helper: open the game with ?debug in the URL to log answers that matched nothing.
+    if (DEBUG && !res.label) console.log(`LIFLE unmatched: [${STAGES[i].id}] [${today.prompts[i].q}] -> [${text}]`);
     life.answers.push({ text, points: res.points, label: res.label });
     saveLife();
     await flashPoints(res);
@@ -467,32 +518,31 @@
     }
   }
 
-  // The heart slows down, beat by beat.
+  // The heart slows down, beat by beat (about 7 seconds, so it ends with the caption).
   async function heartbeats() {
-    const gaps = [850, 950, 1100, 1300, 1550, 1900, 2400, 3000];
-    for (let k = 0; k < gaps.length; k++) { A.sfx('heartbeat', 0.7 - k * 0.07); await sleep(gaps[k]); }
+    const gaps = [650, 700, 800, 900, 1050, 1250, 1500];
+    for (let k = 0; k < gaps.length; k++) { A.sfx('heartbeat', 0.7 - k * 0.08); await sleep(gaps[k]); }
   }
 
   async function death() {
-    // The world drains of colour; heavy eyelids fight to stay open, then close for good.
+    // The world drains of colour; heavy eyelids fight to stay open twice, then close for good.
+    // Whole outro: about 8.5 seconds until the results.
     $('#stage').classList.add('fade');
     scenesEl.classList.add('dying');
     heartbeats();
-    await sleep(600);
-    await lids(0.55, 1500); await sleep(300);
-    await lids(0.9, 650, 'out'); await sleep(700);
-    await lids(0.3, 1600); await sleep(400);
-    await lids(0.62, 900, 'out'); await sleep(350);
-    await lids(0.12, 1800); await sleep(300);
-    await lids(0.28, 800, 'out');
-    A.ambience(null);
-    await lids(0, 2300, 'in');
-    await sleep(1400);
-    caption(`${nm()} lived a whole life.`, `LIFLE #${today.number}`, true);
-    await sleep(2600);
-    caption(null);
-    await fade(whiteout, 1, 1300);
     await sleep(300);
+    await lids(0.5, 1000); await sleep(150);      // flutter 1: drooping...
+    await lids(0.85, 450, 'out'); await sleep(350); // ...and forced back open
+    await lids(0.2, 1000); await sleep(150);      // flutter 2: heavier...
+    await lids(0.4, 500, 'out');                   // ...barely opens
+    A.ambience(null);
+    await lids(0, 1300, 'in');                     // eyes close for good
+    await sleep(200);                              // the caption follows almost at once
+    caption(`${nm()} lived a whole life.`, `LIFLE #${today.number}`, true);
+    await sleep(1900);
+    caption(null);
+    await fade(whiteout, 1, 900);
+    await sleep(100);
     setLids(1);
     scenesEl.classList.remove('dying');
     setScene(null);
@@ -500,7 +550,7 @@
     renderResults();
     show('results');
     A.sfx('chime', 4);
-    await fade(whiteout, 0, 1200);
+    await fade(whiteout, 0, 800);
     busy = false;
   }
 
@@ -566,7 +616,7 @@
       const tops = el('p', 'res-top', 'Also popular: ');
       top.forEach((g, k) => { tops.append(el('b', '', g.label), ` ${g.pts}` + (k < top.length - 1 ? ' · ' : '')); });
       card.append(head, el('p', 'res-q', p.q), yours, best, tops,
-        el('p', 'res-sub', `Better than ${percentile(a.points, 'stage')}% of ${s.plural} today`));
+        el('p', 'res-sub', `Better than ${stagePct(a.points)}% of ${s.plural} today`));
       list.append(card);
     });
   }
