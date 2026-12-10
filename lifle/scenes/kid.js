@@ -243,15 +243,20 @@
       layers: [{ svg: bg, depth: 0.15, blur: 1.5 }, { svg: mid, depth: 0.45 }, { svg: fg, depth: 1, blur: 3 }],
       css: `
         .kq-bal { animation: bob 3s ease-in-out infinite alternate; }
-        .kq-flame { animation: flicker2 .25s ease-in-out infinite alternate; }
-        @keyframes flicker2 { from { transform: scale(1, 1) skewX(-4deg); } to { transform: scale(.85, 1.15) skewX(5deg); } }
+        /* Candle flames: a small, uneven dance (stretching, leaning, shrinking), never a steady wobble. */
+        .kq-flame { animation: kqflame .9s ease-in-out infinite; } .kq-flame:nth-of-type(odd) { animation-duration: 1.13s; }
+        @keyframes kqflame { 0%, 100% { transform: scale(1, 1) skewX(0); } 14% { transform: scale(.94, 1.1) skewX(-3deg); } 29% { transform: scale(1.02, .96) skewX(2deg); }
+          46% { transform: scale(.9, 1.16) skewX(-1deg); } 61% { transform: scale(1, .98) skewX(4deg); } 78% { transform: scale(.95, 1.07) skewX(-2deg); } }
         /* Confetti: each piece spins around its own middle, drifts side to side and tumbles
            (the narrowing is it turning edge-on), like real paper falling. */
         .kq-conf { transform-box: fill-box; transform-origin: center; animation: kqfall linear infinite; }
         @keyframes kqfall { 0% { transform: translate(0.0px, -40px) rotate(0deg) scaleX(1.00); } 5% { transform: translate(10.0px, 10px) rotate(27deg) scaleX(0.59); } 10% { transform: translate(17.8px, 60px) rotate(54deg) scaleX(-0.31); } 15% { transform: translate(21.7px, 110px) rotate(81deg) scaleX(-0.95); } 20% { transform: translate(20.9px, 160px) rotate(108deg) scaleX(-0.81); } 25% { transform: translate(15.6px, 210px) rotate(135deg) scaleX(-0.12); } 30% { transform: translate(6.8px, 260px) rotate(162deg) scaleX(0.81); } 35% { transform: translate(-3.4px, 310px) rotate(189deg) scaleX(0.95); } 40% { transform: translate(-12.9px, 360px) rotate(216deg) scaleX(0.31); } 45% { transform: translate(-19.6px, 410px) rotate(243deg) scaleX(-0.59); } 50% { transform: translate(-22.0px, 460px) rotate(270deg) scaleX(-1.00); } 55% { transform: translate(-19.6px, 510px) rotate(297deg) scaleX(-0.59); } 60% { transform: translate(-12.9px, 560px) rotate(324deg) scaleX(0.31); } 65% { transform: translate(-3.4px, 610px) rotate(351deg) scaleX(0.95); } 70% { transform: translate(6.8px, 660px) rotate(378deg) scaleX(0.81); } 75% { transform: translate(15.6px, 710px) rotate(405deg) scaleX(0.12); } 80% { transform: translate(20.9px, 760px) rotate(432deg) scaleX(-0.81); } 85% { transform: translate(21.7px, 810px) rotate(459deg) scaleX(-0.95); } 90% { transform: translate(17.8px, 860px) rotate(486deg) scaleX(-0.31); } 95% { transform: translate(10.0px, 910px) rotate(513deg) scaleX(0.59); } 100% { transform: translate(0.0px, 960px) rotate(540deg) scaleX(1.00); } }
         .kq-cheer { animation: hop .45s ease-in-out infinite alternate; } .kq-cheer.d2 { animation-delay: -.2s; }
-        .kq-blower { transform-origin: 40px -180px; animation: blower 1.6s ease-in-out infinite; }
-        @keyframes blower { 0%, 60%, 100% { transform: scaleX(.2); } 70%, 90% { transform: scaleX(1); } }`
+        /* Party blower: rolled up, then a puff shoots it out (overshoots and wobbles), then it curls back up. */
+        .kq-blower { transform-origin: 40px -180px; animation: blower 2.6s infinite; }
+        @keyframes blower { 0%, 52% { transform: scaleX(.18) rotate(0); animation-timing-function: cubic-bezier(.2,.9,.3,1); }
+          60% { transform: scaleX(1.06) rotate(-4deg); } 64% { transform: scaleX(.97) rotate(2deg); } 68% { transform: scaleX(1.02) rotate(-1deg); }
+          80% { transform: scaleX(1) rotate(0); animation-timing-function: cubic-bezier(.5,0,.8,.6); } 90%, 100% { transform: scaleX(.18) rotate(0); } }`
     });
   }
 })();

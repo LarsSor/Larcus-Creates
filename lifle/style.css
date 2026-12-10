@@ -107,6 +107,46 @@ button, input { font: inherit; }
 .scene svg { width: 100%; height: 100%; display: block; }
 .scene svg * { transform-box: view-box; }
 
+/* ---------- Cinematic look (fx.js) ----------
+   Laid over each scene: the light source's glow, sun shafts, and shadows that
+   deepen away from the light. Particles and film grain sit over all scenes. */
+.fx, .fx > div { position: absolute; inset: 0; pointer-events: none; }
+.fx { z-index: 5; }
+/* Glow around the light (screen blending brightens like real light does) */
+.fx-glow {
+  background: radial-gradient(circle var(--reach) at var(--lx) var(--ly), rgba(var(--rgb), var(--glow)) 0, rgba(var(--rgb), calc(var(--glow) * .35)) 32%, rgba(var(--rgb), 0) 100%);
+  mix-blend-mode: screen;
+}
+/* Light shafts: blurred beams that fade with distance and turn very slowly, like light through moving air */
+.fx-rays {
+  mix-blend-mode: screen; filter: blur(4px); transform-origin: var(--lx) var(--ly);
+  -webkit-mask-image: radial-gradient(circle calc(var(--reach) * 1.7) at var(--lx) var(--ly), #000 0, rgba(0,0,0,.45) 45%, transparent 100%);
+  mask-image: radial-gradient(circle calc(var(--reach) * 1.7) at var(--lx) var(--ly), #000 0, rgba(0,0,0,.45) 45%, transparent 100%);
+  animation: fxrays 16s cubic-bezier(.37,0,.63,1) infinite alternate;
+}
+@keyframes fxrays { 0% { transform: rotate(-2deg); opacity: .7; } 50% { opacity: 1; } 100% { transform: rotate(2.5deg); opacity: .8; } }
+/* Shadow: darker the further from the light, plus a soft lens vignette */
+.fx-shade {
+  background:
+    radial-gradient(circle calc(var(--reach) * 2.3) at var(--lx) var(--ly), rgba(8,5,18,0) 30%, rgba(8,5,18,var(--shade)) 100%),
+    radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 58%, rgba(0,0,0,.22) 100%);
+}
+.fx.night .fx-shade { background:
+    radial-gradient(circle calc(var(--reach) * 2) at var(--lx) var(--ly), rgba(4,3,14,0) 22%, rgba(4,3,14,var(--shade)) 100%),
+    radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 50%, rgba(0,0,0,.3) 100%); }
+/* Firelight flickers unevenly; stage lights throb with the beat (0.48s) */
+.fx.flicker .fx-glow { animation: fxflicker 2.3s linear infinite; }
+@keyframes fxflicker { 0%, 100% { opacity: .85; } 9% { opacity: 1; } 17% { opacity: .72; } 31% { opacity: .95; } 38% { opacity: .66; } 52% { opacity: 1; } 66% { opacity: .8; } 79% { opacity: .97; } 88% { opacity: .7; } }
+.fx.beat .fx-glow { animation: fxbeat .48s cubic-bezier(.2,.7,.4,1) infinite; }
+@keyframes fxbeat { 0% { opacity: 1; } 100% { opacity: .55; } }
+.fx-particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+/* Film grain: a noise tile that jumps to a new spot 12 times a second */
+.fx-grain { position: absolute; inset: -50%; pointer-events: none; z-index: 3; opacity: .06; mix-blend-mode: overlay; animation: fxgrain .5s infinite; }
+@keyframes fxgrain {
+  0% { transform: translate(0, 0); animation-timing-function: steps(1); } 17% { transform: translate(-7%, 4%); animation-timing-function: steps(1); }
+  33% { transform: translate(5%, -6%); animation-timing-function: steps(1); } 50% { transform: translate(-3%, 8%); animation-timing-function: steps(1); }
+  67% { transform: translate(8%, 2%); animation-timing-function: steps(1); } 83% { transform: translate(-6%, -4%); animation-timing-function: steps(1); } 100% { transform: translate(2%, 5%); } }
+
 /* Shared scene animations (scenes add their own in their css).
    Each keyframe sets its own easing, so motion follows real physics whatever
    timing a scene asks for:
@@ -239,6 +279,17 @@ button, input { font: inherit; }
   background: rgba(10,10,20,.55); backdrop-filter: blur(6px); font-weight: 700; font-size: 15px;
 }
 #stage-label.pop { animation: pop .5s ease-out; }
+/* The 30-second timer under the question */
+.timer { display: flex; align-items: center; gap: 10px; width: min(560px, 92vw); }
+.timer-track { flex: 1; height: 8px; border-radius: 99px; background: rgba(10,10,20,.45); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+.timer-fill { height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #5ad19a, #9be36a); transform-origin: left center; transition: background .4s; }
+.timer-num { min-width: 34px; padding: 3px 9px; border-radius: 99px; background: rgba(10,10,20,.55); backdrop-filter: blur(6px);
+  font-weight: 900; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.timer.low .timer-fill { background: linear-gradient(90deg, #ffb33d, #ffd23f); }
+.timer.danger .timer-fill { background: linear-gradient(90deg, #ff4d4d, #ff7a5a); }
+.timer.danger .timer-num { color: #ff8a8a; animation: tpulse 1s ease-out infinite; }
+@keyframes tpulse { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.timer.off { visibility: hidden; }
 .dots { display: flex; gap: 6px; }
 .dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); }
 .dots i.done { background: #ffcc3d; }
@@ -386,5 +437,6 @@ button, input { font: inherit; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene svg *, #menu::before, #menu::after, .logo span, .lifeline * { animation: none !important; }
+  .fx *, .fx-grain { animation: none !important; }
   .scene .layer { transition: none; transform: scale(1.05); }
 }

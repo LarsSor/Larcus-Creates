@@ -75,9 +75,20 @@
       id: 'skatepark', name: 'The skatepark', sound: 'skatepark', focus: 800,
       layers: [{ svg: bg, depth: 0.15, blur: 2.5 }, { svg: mid, depth: 0.45 }, { svg: fg, depth: 0.9 }],
       css: `
-        .ts-skater { animation: tsskate 7s linear infinite; }
-        @keyframes tsskate { from { transform: translate(-250px, 668px); } to { transform: translate(1850px, 668px); } }
-        .ts-bob { animation: hop .5s ease-in-out infinite alternate; }
+        /* The skater: two kicks to get going, then a long glide that slowly loses speed,
+           an ollie in the middle (crouch, pop, hang, land with a squash), another kick, and away. */
+        .ts-skater { animation: tsskate 9s linear infinite; }
+        @keyframes tsskate { 0% { transform: translate(-250px, 668px); } 5% { transform: translate(-150px, 668px); } 10% { transform: translate(20px, 668px); }
+          20% { transform: translate(290px, 668px); } 30% { transform: translate(520px, 668px); } 40% { transform: translate(710px, 668px); } 50% { transform: translate(870px, 668px); }
+          58% { transform: translate(985px, 668px); } 62% { transform: translate(1050px, 668px); } 66% { transform: translate(1160px, 668px); }
+          78% { transform: translate(1460px, 668px); } 90% { transform: translate(1720px, 668px); } 100% { transform: translate(1900px, 668px); } }
+        .ts-bob { animation: tsride 9s infinite; }
+        @keyframes tsride {
+          0%, 4.4%, 9.4% { transform: translateY(0) rotate(0); animation-timing-function: ease-in-out; } 2.2%, 7% { transform: translateY(3px) rotate(-2deg); }
+          36% { transform: translateY(0) rotate(0); } 38% { transform: translateY(4px) scaleY(.96) rotate(0); animation-timing-function: cubic-bezier(.2,.8,.4,1); }
+          42% { transform: translateY(-62px) rotate(-7deg); animation-timing-function: cubic-bezier(.4,0,.6,1); } 44% { transform: translateY(-66px) rotate(-2deg); animation-timing-function: cubic-bezier(.6,0,.85,.4); }
+          48% { transform: translateY(0) rotate(3deg); } 49.5% { transform: translateY(4px) scaleY(.95) rotate(0); } 51.5%, 58% { transform: translateY(0) rotate(0); }
+          60% { transform: translateY(3px) rotate(-2deg); } 62.5%, 100% { transform: translateY(0) rotate(0); } }
         .ts-myboard { transform-origin: 800px 900px; animation: rock 3s ease-in-out infinite alternate; }
         .ts-birds { animation: birds 26s linear infinite; }
         .ts-lamp { animation: lampon 5s steps(1) infinite; }

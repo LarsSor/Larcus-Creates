@@ -65,8 +65,9 @@
         .ao-steam { animation: steam 3s ease-in-out infinite; } .ao-steam.s2 { animation-delay: -1.5s; }
         .ao-notif { animation: notif 7s ease-in-out infinite; }
         .ao-flicker { animation: flicker 6s steps(1) infinite; }
+        /* A coworker rises over the cubicle wall (a little overshoot), leans on it for a while, then sinks back down. */
         .ao-pop { animation: aopop 9s ease-in-out infinite; }
-        @keyframes aopop { 0%, 60%, 100% { transform: translateY(120px); } 70%, 88% { transform: translateY(0); } }
+        @keyframes aopop { 0%, 58%, 100% { transform: translateY(120px); } 64% { transform: translateY(-5px); animation-timing-function: cubic-bezier(.3,0,.4,1); } 67%, 74% { transform: translateY(0); } 77%, 86% { transform: translateY(3px); } 93% { transform: translateY(120px); } }
         .ao-buzz { animation: aobuzz 6s steps(1) infinite; }
         @keyframes aobuzz { 0%, 80%, 100% { fill: #2a3a55; } 82%, 96% { fill: #6fb0ff; } }`
     });
@@ -105,7 +106,7 @@
       <g fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".55">${T(3, (i) => `<path class="ak-steam" style="animation-delay:-${i}s" d="M${450 + i * 30} 450 q -20 -30 0 -60 q 20 -30 0 -60"/>`)}</g>
       <g><ellipse cx="680" cy="552" rx="90" ry="18" fill="#2b2b2b"/><ellipse cx="680" cy="548" rx="78" ry="12" fill="#5a4030"/><rect x="760" y="542" width="120" height="12" rx="6" fill="#2b2b2b"/>
         ${T(6, (i) => `<ellipse cx="${640 + i * 16}" cy="${546 + (i % 2) * 3}" rx="10" ry="5" fill="${['#e85a5a', '#5ac98a', '#ffd23f'][i % 3]}"/>`)}
-        ${T(8, (i) => `<circle class="ak-pop" style="animation-delay:-${(i * 0.17).toFixed(2)}s" cx="${620 + i * 16}" cy="536" r="3" fill="#fff8d0"/>`)}</g>
+        ${T(8, (i) => `<circle class="ak-pop" style="--dx:${(i % 2 ? -1 : 1) * (5 + i * 2)}px;animation-duration:${(0.8 + (i % 3) * 0.17).toFixed(2)}s;animation-delay:-${(i * 0.17).toFixed(2)}s" cx="${620 + i * 16}" cy="536" r="3" fill="#fff8d0"/>`)}</g>
       <!-- cutting board -->
       <g transform="translate(980 600)"><rect x="-120" y="-34" width="240" height="40" rx="10" fill="#c99a62"/><rect x="-120" y="-34" width="240" height="8" rx="4" fill="#ddb47a"/>
         <circle cx="-60" cy="-42" r="22" fill="#e85a3a"/><path d="M-60 -64 l 4 -10" stroke="#3f8a3f" stroke-width="4"/>
@@ -124,7 +125,9 @@
       css: `
         .ak-steam { animation: steam 3s ease-in-out infinite; }
         .ak-pop { animation: akpop .9s ease-out infinite; }
-        @keyframes akpop { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-36px); opacity: 0; } }
+        /* Oil spits from the pan: each drop flies up in an arc and falls back, like a thrown ball. */
+        @keyframes akpop { 0% { transform: translate(0, 0); opacity: 0; animation-timing-function: cubic-bezier(.2,.7,.4,1); } 8% { opacity: 1; }
+          45% { transform: translate(var(--dx), -34px); animation-timing-function: cubic-bezier(.6,0,.8,.3); } 100% { transform: translate(calc(var(--dx) * 2), 6px); opacity: 0; } }
         .ak-hand { transform-origin: 0 0; animation: spin 60s linear infinite; }`
     });
   }
@@ -183,14 +186,18 @@
         .ac-rain { animation: acrain .6s linear infinite; }
         @keyframes acrain { from { transform: translate(0, -80px); } to { transform: translate(-60px, 900px); } }
         .ac-wiper { animation: acwipe 1.6s ease-in-out infinite; }
-        @keyframes acwipe { 0%, 100% { transform: rotate(0deg); } 40% { transform: rotate(-78deg); } 80% { transform: rotate(0deg); } }
+        /* Wipers speed up and slow down at each end, with a tiny bounce, then rest a moment. */
+        @keyframes acwipe { 0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.45,0,.55,1); } 38% { transform: rotate(-80deg); } 41% { transform: rotate(-77deg); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+          78% { transform: rotate(1.5deg); } 81%, 100% { transform: rotate(0deg); } }
         .ac-brake { animation: acbrake 4s ease-in-out infinite; }
         @keyframes acbrake { 0%, 100% { opacity: 1; } 45%, 60% { opacity: .35; } }
         .ac-red { animation: glow 2s ease-in-out infinite alternate; }
-        .ac-fresh { animation: acfresh 2.6s ease-in-out infinite alternate; }
-        @keyframes acfresh { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
-        .ac-needle { transform-origin: 0 0; animation: acneedle 5s ease-in-out infinite alternate; }
-        @keyframes acneedle { from { transform: rotate(-110deg); } to { transform: rotate(-70deg); } }
+        /* The air freshener swings with the car: bigger swings, smaller swings, never a perfect metronome. */
+        .ac-fresh { animation: acfresh 6.2s ease-in-out infinite; }
+        @keyframes acfresh { 0%, 100% { transform: rotate(-5deg); } 17% { transform: rotate(8deg); } 33% { transform: rotate(-3deg); } 50% { transform: rotate(10deg); } 66% { transform: rotate(-9deg); } 83% { transform: rotate(4deg); } }
+        /* Crawling through rain traffic: the speed creeps up and down unevenly. */
+        .ac-needle { transform-origin: 0 0; animation: acneedle 9s ease-in-out infinite; }
+        @keyframes acneedle { 0%, 100% { transform: rotate(-108deg); } 14% { transform: rotate(-96deg); } 24% { transform: rotate(-99deg); } 40% { transform: rotate(-82deg); } 52% { transform: rotate(-88deg); } 63% { transform: rotate(-78deg); } 80% { transform: rotate(-100deg); } 90% { transform: rotate(-104deg); } }
         .ac-ind { animation: blink .8s steps(1) infinite; }`
     });
   }

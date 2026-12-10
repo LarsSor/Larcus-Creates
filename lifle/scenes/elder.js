@@ -105,7 +105,7 @@
       <rect x="0" y="470" width="1600" height="16" fill="#c9a070"/>${T(41, (i) => `<path d="M${i * 40} 560 V 430 l 16 -16 l 16 16 V 560 Z" fill="#e8dcc0" stroke="#c9b490" stroke-width="2"/>`)}
       <!-- washing line -->
       <path d="M100 330 Q 520 380 940 330" fill="none" stroke="#666" stroke-width="2"/>
-      ${[[230, '#ff9ab0', 70, 80], [380, '#ffffff', 90, 60], [540, '#7ab8e8', 80, 100], [700, '#ffe680', 60, 70]].map(([x, c, w, h], i) => `<g class="eg-wash" style="animation-delay:-${i * 0.6}s;transform-origin:${x}px 350px"><rect x="${x - w / 2}" y="${350 + Math.sin(i) * 4}" width="${w}" height="${h}" fill="${c}" stroke="#0001"/><rect x="${x - w / 2 + 6}" y="${344}" width="6" height="14" fill="#c9a070"/><rect x="${x + w / 2 - 12}" y="344" width="6" height="14" fill="#c9a070"/></g>`).join('')}
+      ${[[230, '#ff9ab0', 70, 80], [380, '#ffffff', 90, 60], [540, '#7ab8e8', 80, 100], [700, '#ffe680', 60, 70]].map(([x, c, w, h], i) => `<g class="eg-wash" style="animation-duration:${[3.1, 3.7, 2.9, 3.4][i]}s;animation-delay:-${i * 1.1}s;transform-origin:${x}px 350px"><rect x="${x - w / 2}" y="${350 + Math.sin(i) * 4}" width="${w}" height="${h}" fill="${c}" stroke="#0001"/><rect x="${x - w / 2 + 6}" y="${344}" width="6" height="14" fill="#c9a070"/><rect x="${x + w / 2 - 12}" y="344" width="6" height="14" fill="#c9a070"/></g>`).join('')}
     `, K.lin('eg-sky', [[0, '#8cc8ff'], [1, '#dff1ff']]));
     const mid = K.svg(`
       <rect y="540" width="1600" height="360" fill="url(#eg-lawn)"/>
@@ -137,11 +137,20 @@
       layers: [{ svg: bg, depth: 0.1, blur: 2.5 }, { svg: mid, depth: 0.35 }, { svg: fg, depth: 0.8, blur: 3 }],
       css: `
         .eg-cloud { animation: drift 60s linear infinite alternate; } .eg-cloud.c2 { animation-duration: 80s; }
-        .eg-wash { animation: egwash 2.4s ease-in-out infinite alternate; }
-        @keyframes egwash { from { transform: skewX(-4deg); } to { transform: skewX(5deg); } }
-        .eg-bird { animation: egpeck 3s ease-in-out infinite; }
-        @keyframes egpeck { 0%, 70%, 100% { transform: translateY(0); } 78%, 90% { transform: translateY(10px); } }
-        .eg-tail { animation: swing 3.5s ease-in-out infinite alternate; }
+        /* Washing on the line: lifted by gusts of wind, then falling back and settling. */
+        .eg-wash { animation: egwash 3.2s cubic-bezier(.37,0,.63,1) infinite; }
+        @keyframes egwash { 0% { transform: skewX(-2deg) scaleY(1); } 18% { transform: skewX(6deg) scaleY(.96); } 30% { transform: skewX(3deg) scaleY(.98); }
+          42% { transform: skewX(8deg) scaleY(.94); } 62% { transform: skewX(-1deg) scaleY(1); } 78% { transform: skewX(-4deg) scaleY(1.01); } 100% { transform: skewX(-2deg) scaleY(1); } }
+        /* The bird pivots from its feet: dips its beak to drink (a quick dip, a slower lift), twice, then has a look round. */
+        .eg-bird { transform-origin: 36px -126px; animation: egpeck 4.6s ease-in-out infinite; }
+        @keyframes egpeck { 0%, 14% { transform: rotate(0); } 19% { transform: rotate(-6deg); } 25%, 31% { transform: rotate(-3deg); }
+          50% { transform: rotate(0); } 54% { transform: rotate(32deg); animation-timing-function: cubic-bezier(.2,0,.4,1); } 58% { transform: rotate(30deg); }
+          63% { transform: rotate(4deg); } 67% { transform: rotate(33deg); } 71% { transform: rotate(31deg); } 77% { transform: rotate(-2deg); }
+          80% { transform: rotate(1deg); } 83% { transform: rotate(-1deg) translateY(-1px); } 86%, 100% { transform: rotate(0); } }
+        /* A dozing cat's tail: still for a while, then a lazy lift and a flick. */
+        .eg-tail { animation: egtail 6.5s ease-in-out infinite; }
+        @keyframes egtail { 0%, 30% { transform: rotate(0); } 42% { transform: rotate(14deg); } 48% { transform: rotate(9deg); } 53% { transform: rotate(18deg); }
+          64% { transform: rotate(4deg); } 72% { transform: rotate(-6deg); } 84%, 100% { transform: rotate(0); } }
         /* Bees loop lazily between the flowers on a smooth, wobbly path. */
         .eg-bee { animation: egbee 7s linear infinite; }
         @keyframes egbee { 0.00% { transform: translate(60.0px, 7.0px); } 4.17% { transform: translate(85.4px, -9.2px); } 8.33% { transform: translate(104.0px, -25.1px); } 12.50% { transform: translate(112.3px, -26.9px); } 16.67% { transform: translate(112.0px, -15.6px); } 20.83% { transform: translate(108.1px, -4.2px); } 25.00% { transform: translate(106.0px, -0.0px); } 29.17% { transform: translate(108.1px, 4.2px); } 33.33% { transform: translate(112.0px, 15.6px); } 37.50% { transform: translate(112.3px, 26.9px); } 41.67% { transform: translate(104.0px, 25.1px); } 45.83% { transform: translate(85.4px, 9.2px); } 50.00% { transform: translate(60.0px, -7.0px); } 54.17% { transform: translate(34.6px, -12.8px); } 58.33% { transform: translate(16.0px, -13.0px); } 62.50% { transform: translate(7.7px, -17.1px); } 66.67% { transform: translate(8.0px, -22.6px); } 70.83% { transform: translate(11.9px, -17.8px); } 75.00% { transform: translate(14.0px, -0.0px); } 79.17% { transform: translate(11.9px, 17.8px); } 83.33% { transform: translate(8.0px, 22.6px); } 87.50% { transform: translate(7.7px, 17.1px); } 91.67% { transform: translate(16.0px, 13.0px); } 95.83% { transform: translate(34.6px, 12.8px); } 100.00% { transform: translate(60.0px, 7.0px); } }
@@ -182,7 +191,8 @@
         <g class="el-flame f1"><path d="M-70 -20 Q -90 -90 -40 -150 Q -30 -90 -10 -70 Q 10 -130 0 -190 Q 70 -110 60 -20Z" fill="#ff7a1a"/></g>
         <g class="el-flame f2"><path d="M-40 -20 Q -50 -80 -10 -120 Q 0 -80 20 -70 Q 30 -100 40 -130 Q 70 -70 40 -20Z" fill="#ffc83a"/></g>
         <g class="el-flame f3"><path d="M-20 -20 Q -24 -60 0 -84 Q 20 -60 18 -20Z" fill="#fff2a8"/></g>
-        ${T(5, (i) => `<circle class="el-spark" style="animation-delay:-${i * 0.7}s" cx="${-40 + i * 20}" cy="-100" r="3" fill="#ffd23f"/>`)}
+        ${T(9, (i) => { const w = (k) => (((i * 37 + k * 53) % 70) - 35).toFixed(0) + 'px'; // each ember drifts its own way
+          return `<circle class="el-spark" style="--a:${w(1)};--b:${w(2)};--c:${w(3)};animation-duration:${(2.2 + (i % 4) * 0.55).toFixed(2)}s;animation-delay:-${(i * 0.83).toFixed(2)}s" cx="${-50 + i * 12}" cy="-90" r="${i % 3 ? 2.2 : 3.2}" fill="${i % 2 ? '#ffd23f' : '#ff9a3a'}"/>`; })}
         <!-- things on the mantel -->
         <rect x="-280" y="-410" width="40" height="60" fill="#e8e0d0"/><circle cx="-160" cy="-380" r="30" fill="#c9a24a"/><circle cx="-160" cy="-380" r="22" fill="#f4ead6"/>
         ${K.frame(-60, -440, 100, 90, '<rect x="-48" y="-428" width="76" height="66" fill="#e8d8c8"/><circle cx="-24" cy="-400" r="12" fill="#c8a07a"/><circle cx="6" cy="-400" r="12" fill="#c8a07a"/><path d="M-36 -380 h 54 v 18 h -54Z" fill="#fff"/>', '#c9a24a')}
@@ -208,14 +218,21 @@
       css: `
         .el-pend { animation: elpend 2s ease-in-out infinite alternate; transform-origin: 0 0; }
         @keyframes elpend { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
-        .el-flame { transform-origin: 0 -20px; animation: elflame .5s ease-in-out infinite alternate; }
-        .el-flame.f2 { animation-duration: .37s; } .el-flame.f3 { animation-duration: .29s; }
-        @keyframes elflame { from { transform: scale(1, 1) skewX(-3deg); } to { transform: scale(.92, 1.12) skewX(4deg); } }
-        .el-glow { animation: glow 1.1s ease-in-out infinite alternate; }
-        .el-spark { animation: elspark 2.8s ease-out infinite; }
-        @keyframes elspark { 0% { transform: translate(0,0); opacity: 1; } 100% { transform: translate(20px,-200px); opacity: 0; } }
-        .el-breathe { animation: elbreathe 3s ease-in-out infinite alternate; transform-origin: 0 0; }
-        @keyframes elbreathe { to { transform: scale(1.04, 1.1); } }
+        /* Flames: three layers licking upward on uneven rhythms that never line up, so the fire never repeats visibly. */
+        .el-flame { transform-origin: 0 -20px; animation: elflame 1.31s ease-in-out infinite; }
+        .el-flame.f2 { animation-duration: .97s; animation-delay: -.4s; } .el-flame.f3 { animation-duration: .73s; animation-delay: -.2s; }
+        @keyframes elflame { 0%, 100% { transform: scale(1, 1) skewX(0); } 13% { transform: scale(.96, 1.08) skewX(3deg); } 27% { transform: scale(1.03, .95) skewX(-2deg); }
+          41% { transform: scale(.93, 1.15) skewX(4deg); } 55% { transform: scale(1.02, .97) skewX(-3deg); } 70% { transform: scale(.97, 1.1) skewX(2deg); } 85% { transform: scale(1.01, .96) skewX(-1deg); } }
+        /* The glow on the bricks flickers with the flames, never in a steady pulse. */
+        .el-glow { animation: elglow 2.3s linear infinite; }
+        @keyframes elglow { 0%, 100% { opacity: .85; } 9% { opacity: 1; } 17% { opacity: .78; } 31% { opacity: .95; } 38% { opacity: .7; } 52% { opacity: 1; } 66% { opacity: .82; } 79% { opacity: .96; } 88% { opacity: .75; } }
+        /* Embers: carried up by the hot air, wandering side to side, shrinking as they cool. */
+        .el-spark { animation: elspark 2.8s cubic-bezier(.3,.1,.6,1) infinite; }
+        @keyframes elspark { 0% { transform: translate(0,0) scale(1); opacity: 0; } 8% { opacity: 1; } 35% { transform: translate(var(--a),-80px) scale(.9); }
+          65% { transform: translate(var(--b),-160px) scale(.7); opacity: .8; } 100% { transform: translate(var(--c),-250px) scale(.3); opacity: 0; } }
+        /* The cat breathes slowly from its belly: a small rise, not a balloon. */
+        .el-breathe { animation: elbreathe 3.4s ease-in-out infinite; transform-origin: 0 34px; }
+        @keyframes elbreathe { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.012, 1.05); } 55% { transform: scale(1.012, 1.05); } }
         .el-zzz { animation: steam 4s ease-in-out infinite; }
         .el-show { animation: elshow 5s steps(1) infinite; }
         @keyframes elshow { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .2; } }

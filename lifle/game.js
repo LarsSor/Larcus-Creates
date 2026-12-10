@@ -274,6 +274,7 @@
       div.appendChild(ly);
     });
     scenesEl.appendChild(div);
+    window.LIFLE_FX.attach(div, scene); // lighting, light shafts and colour grading (fx.js)
     built[key] = { div, scene, name: nm() };
     fitScene(built[key]);
     return built[key];
@@ -297,6 +298,7 @@
     sceneNow = key ? built[key] : null;
     scenesEl.querySelectorAll('.scene').forEach((d) => d.classList.toggle('active', !!sceneNow && d === sceneNow.div));
     A.ambience(sceneNow ? sceneNow.scene.sound : null);
+    window.LIFLE_FX.show(sceneNow ? sceneNow.scene : null); // switch the floating particles to this scene
   }
   // Some scenes change over time (the bingo caller calls a new number, out loud).
   setInterval(() => {
@@ -310,6 +312,7 @@
   // in one loop that redraws once per screen frame, so it never stutters.
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cam = { tx: 0, ty: 0, x: 0, y: 0, last: 0, moved: -1e9 };
+  window.LIFLE_FX.follow(cam); // particles and lens flare move with the camera too
   window.addEventListener('pointermove', (e) => {
     if (calmMotion) return; // "reduce motion" setting: keep the scene still
     cam.tx = (e.clientX / innerWidth) * 2 - 1;
@@ -441,6 +444,45 @@
   /* ================= 6. The life ================= */
   let busy = false;
   const MAX_WORDS = 5; // longer answers are blocked, so nobody can list every guess
+  const TIME_LIMIT = 30; // seconds per question
+
+  // --- The 30-second timer ---
+  // Counts down only while the page is visible (a phone call or switching tabs pauses it).
+  // At 10s left it turns amber, at 5s red with a tick each second. At 0 the answer is sent.
+  const timerEl = $('#timer'), timerFill = $('#timer-fill'), timerNum = $('#timer-num');
+  let timerId = null, timeLeft = 0, timerLast = 0, lastShown = -1;
+  function startTimer() {
+    stopTimer();
+    timeLeft = TIME_LIMIT * 1000; timerLast = performance.now(); lastShown = -1;
+    timerEl.classList.remove('off', 'low', 'danger');
+    timerId = setInterval(tickTimer, 50);
+    tickTimer();
+  }
+  // Stops the countdown and hides the bar (it reappears when the next question starts).
+  function stopTimer() { clearInterval(timerId); timerId = null; timerEl.classList.add('off'); }
+  function tickTimer() {
+    const now = performance.now(), dt = now - timerLast;
+    timerLast = now;
+    if (!document.hidden) timeLeft = Math.max(0, timeLeft - dt);
+    const secs = Math.ceil(timeLeft / 1000);
+    timerFill.style.transform = `scaleX(${(timeLeft / (TIME_LIMIT * 1000)).toFixed(4)})`;
+    if (secs !== lastShown) {
+      lastShown = secs;
+      timerNum.textContent = secs;
+      timerEl.classList.toggle('low', secs <= 10 && secs > 5);
+      timerEl.classList.toggle('danger', secs <= 5);
+      if (secs <= 5 && secs > 0) { A.sfx('click'); timerNum.style.animation = 'none'; void timerNum.offsetWidth; timerNum.style.animation = ''; }
+    }
+    if (timeLeft <= 0) { stopTimer(); timeUp(); }
+  }
+  // Time's up: send whatever is typed (cut to 5 words). An empty box scores 0.
+  function timeUp() {
+    if (busy) return;
+    const input = $('#answer');
+    input.value = input.value.trim().split(/\s+/).filter(Boolean).slice(0, MAX_WORDS).join(' ');
+    toast("Time's up!");
+    submitAnswer(true);
+  }
   const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
   const DEBUG = new URLSearchParams(location.search).has('debug'); // true when the URL has ?debug
 
@@ -521,16 +563,18 @@
     input.value = ''; input.disabled = false; $('#submit').disabled = false;
     input.focus({ preventScroll: true });
     busy = false;
+    startTimer();
   }
 
-  async function submitAnswer() {
+  async function submitAnswer(outOfTime = false) {
     if (busy) return;
     const input = $('#answer'), text = input.value.trim();
     // Shake the box (and optionally show a message) instead of submitting.
     const reject = (msg) => { input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.focus(); if (msg) toast(msg); };
-    if (!text) { reject(); return; }
+    if (!text && !outOfTime) { reject(); return; }
     if (wordCount(text) > MAX_WORDS) { reject(`Keep it short: ${MAX_WORDS} words max!`); return; }
     busy = true;
+    stopTimer();
     input.disabled = true; $('#submit').disabled = true;
     const i = life.answers.length, res = scoreAnswer(text, today.prompts[i]);
     // Dev helper: open the game with ?debug in the URL to log answers that matched nothing.
@@ -731,7 +775,7 @@
     $('#res-count').textContent = t;
   }, 1000);
 
-  function toMenu() { A.sfx('click'); renderMenu(); show('menu'); setScene(null); }
+  function toMenu() { stopTimer(); A.sfx('click'); renderMenu(); show('menu'); setScene(null); }
   $('#play').addEventListener('click', play);
   $('#share').addEventListener('click', share);
   $('#name').addEventListener('change', () => { const n = cleanName($('#name').value); if (n) { playerName = n; try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ } } });

@@ -114,6 +114,21 @@
     <rect x="${x + 6}" y="${y + 6}" width="${w - 12}" height="${h - 12}" fill="#f4efe6"/>${inner || ''}
     <rect x="${x}" y="${y + h}" width="${w}" height="6" fill="#000" opacity=".12"/></g>`;
 
+  /* ---------- Shared shading for people ----------
+     Soft gradients laid over flat colours so bodies look rounded and lit from the
+     upper left, instead of flat cartoon cut-outs. They live in one hidden <svg>
+     on the page; every scene refers to them by id (url(#k-form) and so on). */
+  if (!document.getElementById('k-shading')) {
+    document.body.insertAdjacentHTML('afterbegin', `<svg id="k-shading" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+      <linearGradient id="k-form" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".32" stop-color="#fff" stop-opacity="0"/><stop offset=".58" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+      <linearGradient id="k-fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+      <radialGradient id="k-ball" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#000" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".26"/></radialGradient>
+      <radialGradient id="k-contact"><stop offset="0" stop-color="#000" stop-opacity=".42"/><stop offset=".55" stop-color="#000" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    </defs></svg>`);
+  }
+  // Lay a shading gradient over a shape: same shape again, filled with the gradient.
+  const shadeOver = (tag, attrs, grad) => `<${tag} ${attrs} fill="url(#${grad})" pointer-events="none"/>`;
+
   /* ---------- People ----------
      A cartoon person, feet at (x, y), `h` pixels tall.
      o.age: 'kid' | 'teen' | 'adult' | 'elder'   o.view: 'front' | 'back'   o.sit: true for sitting   o.walk: 'walk' | 'run'
@@ -131,8 +146,8 @@
     const top = o.top || '#4a7bd1', topD = K.shade(top, 0.75), bottom = o.bottom || '#33405e', bottomD = K.shade(bottom, 0.75);
     const shoes = o.shoes || '#2b2b2b';
     const headY = P.sy - P.hr - 4, legTop = P.hy;
-    // A thin darker outline on every shape keeps people crisp at any size.
-    const ol = (c) => ` stroke="${K.shade(c, 0.62)}" stroke-width=".9" stroke-linejoin="round"`;
+    // A thin, soft darker edge on every shape keeps people crisp at any size without a cartoon outline.
+    const ol = (c) => ` stroke="${K.shade(c, 0.7)}" stroke-width=".7" stroke-opacity=".75" stroke-linejoin="round"`;
     const sit = !!o.sit;
     // Every person moves on their own timing: this number picks their rhythms.
     const pseed = Math.abs(o.x * 1.37 + o.y * 2.11 + (o.h || 0));
@@ -142,7 +157,7 @@
     const gaitLen = gait === 'run' ? Number(per(0.46, 0.12, 1.7)) : Number(per(0.95, 0.2, 1.7)); // seconds per full stride
     let g = '';
     // shadow
-    g += `<ellipse cx="0" cy="0" rx="${P.sw + 8}" ry="3.5" fill="#000" opacity=".2"/>`;
+    g += `<ellipse cx="0" cy="0" rx="${P.sw + 12}" ry="5" fill="url(#k-contact)"/>`;
     // long hair hangs behind the shoulders, so draw it before the body
     if (!back && o.hairStyle === 'long') {
       const lx = (age === 'elder' ? 4.8 : 0) + (sit ? 0 : 0), ly = P.sy - P.hr - 4 + (sit ? 16 : 0);
@@ -157,14 +172,17 @@
     } else {
       // Each leg (with its shoe) is its own group pivoting at the hip, so walkers can stride.
       const legCls = (k) => (gait ? `class="k-leg${k ? ' k-leg-b' : ''}" style="transform-origin:${k ? P.hipw / 2 : -P.hipw / 2}px ${legTop}px;animation-duration:${gaitLen}s;animation-name:${gait === 'run' ? 'krunleg' : 'kwalkleg'};animation-delay:-${k ? (gaitLen / 2).toFixed(2) : 0}s"` : '');
-      g += `<g ${legCls(0)}><rect x="${-P.hipw}" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottom}"${ol(bottom)}/><ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/></g>`;
-      g += `<g ${legCls(1)}><rect x="1" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottomD}"${ol(bottom)}/><ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/></g>`;
+      const legShade = (x) => shadeOver('rect', `x="${x}" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4"`, 'k-form');
+      g += `<g ${legCls(0)}><rect x="${-P.hipw}" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottom}"${ol(bottom)}/>${legShade(-P.hipw)}<ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/></g>`;
+      g += `<g ${legCls(1)}><rect x="1" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottomD}"${ol(bottom)}/>${legShade(1)}<ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/></g>`;
     }
     if (sit) g += `<ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/><ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/>`;
     // torso (elders lean a little)
     const lean = age === 'elder' ? 3 : 0;
     g += `<path d="M${-P.sw + lean} ${P.sy} Q ${lean} ${P.sy - 4} ${P.sw + lean} ${P.sy} L ${P.hipw + 1} ${legTop + 3} Q 0 ${legTop + 6} ${-P.hipw - 1} ${legTop + 3} Z" fill="${top}"${ol(top)}/>`;
-    g += `<path d="M${lean + 3} ${P.sy - 1} Q ${P.sw * 0.6 + lean} ${P.sy - 1} ${P.sw + lean} ${P.sy} L ${P.hipw + 1} ${legTop + 3} Q ${P.hipw / 2} ${legTop + 5} 3 ${legTop + 5} Z" fill="${topD}" opacity=".7"/>`;
+    g += `<path d="M${lean + 3} ${P.sy - 1} Q ${P.sw * 0.6 + lean} ${P.sy - 1} ${P.sw + lean} ${P.sy} L ${P.hipw + 1} ${legTop + 3} Q ${P.hipw / 2} ${legTop + 5} 3 ${legTop + 5} Z" fill="${topD}" opacity=".3"/>`;
+    const torsoD = `d="M${-P.sw + lean} ${P.sy} Q ${lean} ${P.sy - 4} ${P.sw + lean} ${P.sy} L ${P.hipw + 1} ${legTop + 3} Q 0 ${legTop + 6} ${-P.hipw - 1} ${legTop + 3} Z"`;
+    g += shadeOver('path', torsoD, 'k-form') + shadeOver('path', torsoD, 'k-fall');
     if (!back) g += `<path d="M${lean - 4.5} ${P.sy - 1.5} Q ${lean} ${P.sy + 4} ${lean + 4.5} ${P.sy - 1.5}" fill="none" stroke="${K.shade(top, 0.6)}" stroke-width="1.1" stroke-linecap="round"/>`;
     g += `<path d="M${-P.hipw} ${legTop + 1} Q 0 ${legTop + 4} ${P.hipw} ${legTop + 1}" fill="none" stroke="${K.shade(top, 0.7)}" stroke-width=".8" opacity=".8"/>`;
     // arms
@@ -178,9 +196,9 @@
       // Walkers swing their arms instead, each arm opposite to the leg on its side.
       const swing = (k) => `animation-name:${gait === 'run' ? 'krunarm' : 'kwalkarm'};animation-duration:${gaitLen}s;animation-timing-function:cubic-bezier(.37,0,.63,1);animation-direction:normal;animation-delay:-${k ? 0 : (gaitLen / 2).toFixed(2)}s`;
       g += `<g class="k-arm" style="transform-origin:${-P.sw - 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(0) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 2.1)}s`}">`;
-      g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/><circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/></g>`;
+      g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/>${shadeOver('rect', `x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5"`, 'k-form')}<circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/></g>`;
       g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(1) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 3.7)}s`}">`;
-      g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/><circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/></g>`;
+      g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/>${shadeOver('rect', `x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5"`, 'k-form')}<circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/></g>`;
     }
     // neck + head
     const hx = lean * 1.6;
@@ -189,7 +207,8 @@
     g += `<g class="k-head" style="transform-origin:${hx}px ${headY + P.hr}px;animation-duration:${per(5.5, 4, 1.9)}s;animation-delay:-${per(0, 8, 2.9)}s">`;
     g += `<circle cx="${hx - P.hr}" cy="${headY + 1}" r="${P.hr * 0.28}" fill="${skinD}"/><circle cx="${hx + P.hr}" cy="${headY + 1}" r="${P.hr * 0.28}" fill="${skinD}"/>`;
     g += `<ellipse cx="${hx}" cy="${headY}" rx="${P.hr}" ry="${P.hr * 1.08}" fill="${skin}"${ol(skin)}/>`;
-    g += `<path d="M${hx + P.hr * 0.2} ${headY - P.hr} A ${P.hr} ${P.hr * 1.08} 0 0 1 ${hx + P.hr * 0.2} ${headY + P.hr * 1.08} A ${P.hr * 0.7} ${P.hr} 0 0 0 ${hx + P.hr * 0.2} ${headY - P.hr}" fill="${skinD}" opacity=".35"/>`;
+    g += `<path d="M${hx + P.hr * 0.2} ${headY - P.hr} A ${P.hr} ${P.hr * 1.08} 0 0 1 ${hx + P.hr * 0.2} ${headY + P.hr * 1.08} A ${P.hr * 0.7} ${P.hr} 0 0 0 ${hx + P.hr * 0.2} ${headY - P.hr}" fill="${skinD}" opacity=".15"/>`;
+    g += shadeOver('ellipse', `cx="${hx}" cy="${headY}" rx="${P.hr}" ry="${P.hr * 1.08}"`, 'k-ball');
     // hair
     const hs = o.hairStyle || 'short', hr = P.hr;
     const hairTop = `M${hx - hr - 0.5} ${headY + 1} Q ${hx - hr - 1} ${headY - hr * 1.25} ${hx} ${headY - hr * 1.2} Q ${hx + hr + 1} ${headY - hr * 1.25} ${hx + hr + 0.5} ${headY + 1}`;
@@ -222,7 +241,7 @@
       g += `<path d="M${hx} ${ey + hr * 0.12} q ${hr * 0.08} ${hr * 0.18} ${-hr * 0.05} ${hr * 0.22}" stroke="${skinD}" stroke-width="${hr * 0.08}" fill="none" stroke-linecap="round"/>`;
       if (o.smile !== false) g += `<path d="M${hx - hr * 0.3} ${ey + hr * 0.48} q ${hr * 0.3} ${hr * 0.25} ${hr * 0.6} 0" stroke="#8a3b2e" stroke-width="${hr * 0.1}" fill="none" stroke-linecap="round"/>`;
       else g += `<path d="M${hx - hr * 0.22} ${ey + hr * 0.55} h ${hr * 0.44}" stroke="#8a3b2e" stroke-width="${hr * 0.09}" stroke-linecap="round"/>`;
-      if (age === 'kid') g += `<circle cx="${hx - hr * 0.55}" cy="${ey + hr * 0.35}" r="${hr * 0.15}" fill="#ff8f8f" opacity=".45"/><circle cx="${hx + hr * 0.55}" cy="${ey + hr * 0.35}" r="${hr * 0.15}" fill="#ff8f8f" opacity=".45"/>`;
+      if (age === 'kid') g += `<circle cx="${hx - hr * 0.55}" cy="${ey + hr * 0.35}" r="${hr * 0.15}" fill="#ff8f8f" opacity=".25"/><circle cx="${hx + hr * 0.55}" cy="${ey + hr * 0.35}" r="${hr * 0.15}" fill="#ff8f8f" opacity=".25"/>`;
       if (age === 'elder') g += `<path d="M${hx - hr * 0.62} ${ey + hr * 0.02} l -${hr * 0.12} ${hr * 0.06} M${hx + hr * 0.62} ${ey + hr * 0.02} l ${hr * 0.12} ${hr * 0.06}" stroke="${skinD}" stroke-width="${hr * 0.06}"/>`;
       if (o.glasses) g += `<g fill="none" stroke="#3a2a20" stroke-width="${hr * 0.07}"><circle cx="${hx - ex}" cy="${ey}" r="${hr * 0.27}"/><circle cx="${hx + ex}" cy="${ey}" r="${hr * 0.27}"/><path d="M${hx - ex + hr * 0.27} ${ey} h ${2 * ex - hr * 0.54}"/></g>`;
     }

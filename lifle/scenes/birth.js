@@ -85,13 +85,18 @@
     id: 'delivery', name: 'The delivery room', sound: 'hospital', focus: 800,
     layers: [{ svg: ceiling, depth: 0.05, blur: 4 }, { svg: lamp, depth: 0.12, blur: 2 }, { svg: people, depth: 0.4 }],
     css: `
-      .bd-lean { animation: bdlean 4s ease-in-out infinite alternate; }
-      .bd-lean.b { animation-duration: 3.3s; } .bd-lean.c { animation-duration: 5s; }
-      @keyframes bdlean { from { transform: translate(0, 0) rotate(0); } to { transform: translate(-10px, -18px) rotate(2deg); } }
+      /* The doctors lean in for a closer look and settle back, each at their own pace. */
+      .bd-lean { animation: bdlean 6.4s ease-in-out infinite; }
+      .bd-lean.b { animation-duration: 5.3s; animation-delay: -2s; } .bd-lean.c { animation-duration: 7.1s; animation-delay: -4s; }
+      @keyframes bdlean { 0%, 100% { transform: translate(0, 0) rotate(0); } 28% { transform: translate(-6px, -12px) rotate(1.2deg); } 46% { transform: translate(-10px, -18px) rotate(2deg); }
+        58% { transform: translate(-9px, -16px) rotate(1.6deg); } 80% { transform: translate(-2px, -4px) rotate(.4deg); } }
       .bd-hand { animation: bdhand 3s ease-in-out infinite alternate; } .bd-hand.b { animation-delay: -1.4s; }
       @keyframes bdhand { from { transform: translateY(0); } to { transform: translateY(-40px); } }
-      .bd-talk { animation: bdtalk .35s ease-in-out infinite alternate; }
-      @keyframes bdtalk { to { transform: translateY(8px); } }
+      /* Talking under the mask: uneven syllables in short phrases, with pauses between them. */
+      .bd-talk { animation: bdtalk 2.8s linear infinite; }
+      @keyframes bdtalk { 0%, 30%, 36%, 100% { transform: translateY(0); } 4% { transform: translateY(6px); } 8% { transform: translateY(1px); } 12% { transform: translateY(8px); }
+        16% { transform: translateY(2px); } 20% { transform: translateY(5px); } 25% { transform: translateY(0); } 40% { transform: translateY(7px); } 44% { transform: translateY(2px); }
+        49% { transform: translateY(8px); } 54% { transform: translateY(1px); } 58% { transform: translateY(5px); } 63% { transform: translateY(0); } }
       .bd-bulb { animation: glow 3s ease-in-out infinite alternate; }
       .bd-ecg { stroke-dasharray: 260; animation: bdecg 1.1s linear infinite; }
       @keyframes bdecg { from { stroke-dashoffset: 260; } to { stroke-dashoffset: -260; } }`

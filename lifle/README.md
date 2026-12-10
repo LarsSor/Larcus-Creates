@@ -14,6 +14,10 @@ would. "What's your favourite thing to do?" wants "playing" from a kid and "gard
   stage (never the same one two days running). Everyone sees the same places on the same day.
 - Everything has sound: a calm ambience per scene, a soft piano moment at birth, a slowing heartbeat at the end,
   and the rattle of the bingo cage. It is all generated in code, with no audio files. The 🔊 button mutes it.
+- You have **30 seconds** per question (5 words max). The bar turns amber at 10s and red at 5s; when it runs out,
+  whatever you've typed is sent (an empty box scores 0). The clock pauses if you switch tabs.
+- The scenes are lit like a film: a glow from each light source, sun shafts and lens flare outdoors,
+  dust and pollen drifting through the light, embers by the fire, and fine film grain (`fx.js`).
 - One life per day. Coming back the same day shows your results and a countdown to the next LIFLE.
 - Each stage scores out of 100 (500 total), with a rating ("Gifted Kid", "Wise Elder"), a percentile
   and a life title. The results also show the other popular answers for each question.
@@ -47,6 +51,7 @@ the doctor, a bingo caller), see `sounds/README.md`.
 | `scenes/young.js` | Your first apartment, the coffee shop, a music festival. |
 | `scenes/older.js` | Office desk, kitchen at dinner time, driving home in the rain, your kid's football match. |
 | `scenes/elder.js` | Bingo night, your garden, by the fire. |
+| `fx.js` | The cinematic look over every scene: colour grading, lighting, light shafts, lens flare, floating particles, film grain. Each scene's light is set in `LOOK`. |
 | `audio.js` | All sound, made with the Web Audio API: ambiences, sound effects, speech. |
 | `game.js` | Daily prompt and scene picking, answer matching, scoring, percentile, saving, eyelids and the whole flow. |
 
@@ -56,7 +61,8 @@ Add one to the right file in `scenes/` with `K.add('kid', { ... })` (see the top
 A scene is a few SVG layers in a 1600 x 900 drawing, back to front. Each layer has a `depth` (how
 much it moves with the mouse) and an optional `blur` (depth of field). `sound` names an ambience in
 `audio.js`. Write `{NAME}` anywhere in the SVG to show the player's name. Adding a scene changes
-which scene falls on which day, just like adding prompts.
+which scene falls on which day, just like adding prompts. Give the new scene an entry in `LOOK` in
+`fx.js` (where its light comes from, and which particles float in it), or it gets a plain default.
 
 ## Adding or editing prompts
 
