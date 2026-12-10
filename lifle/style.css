@@ -163,6 +163,50 @@ button, input { font: inherit; }
   39.6%, 66% { transform: translateX(var(--lk, 1px)); animation-timing-function: cubic-bezier(.3,0,.2,1); }
   67.6%, 100% { transform: translateX(0); }
 }
+/* Wind in the trees: uneven gusts that build, ease off and come back.
+   The canopy pivots at the top of the trunk (0,-100 in the tree's own units). */
+.k-wind { transform-origin: 0 -100px; animation: kwind 6s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes kwind {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(1.6deg); }
+  30% { transform: rotate(.7deg); }
+  48% { transform: rotate(2.6deg); }
+  64% { transform: rotate(-.5deg); }
+  80% { transform: rotate(1deg); }
+}
+/* Leaves rustle: the outer clusters shiver slightly on their own. */
+.k-rustle { animation: krustle 2.4s cubic-bezier(.37,0,.63,1) infinite alternate; }
+@keyframes krustle { from { transform: translate(0, 0); } to { transform: translate(2.5px, -1px); } }
+/* Bushes stir gently from the ground. */
+.k-bush { transform-origin: 0 0; animation: kbush 4.5s cubic-bezier(.37,0,.63,1) infinite alternate; }
+@keyframes kbush { from { transform: skewX(-1.5deg) scaleY(1); } to { transform: skewX(1.5deg) scaleY(1.015); } }
+/* The head drifts through a slow, uneven loop: tilt one way, a small nod,
+   tilt the other way. Uneven spacing keeps it from looking mechanical. */
+.k-head { animation: khead 7s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes khead {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  18% { transform: rotate(5deg) translateY(-.4px); }
+  34% { transform: rotate(3deg) translateY(.8px); }
+  52% { transform: rotate(-1deg) translateY(0); }
+  72% { transform: rotate(-5.5deg) translateY(-.3px); }
+  86% { transform: rotate(-2deg) translateY(.6px); }
+}
+/* Resting arms hang loose and drift slightly from the shoulder. */
+.k-arm { animation: karm 5s cubic-bezier(.37,0,.63,1) infinite alternate; }
+.k-arm-r { animation-name: karm-r; }
+@keyframes karm { from { transform: rotate(-2deg); } to { transform: rotate(5deg); } }
+@keyframes karm-r { from { transform: rotate(2deg); } to { transform: rotate(-5deg); } }
+/* Weight shift: the whole body leans from the feet, left then right, with a
+   little hip shift. Sitting people only rock very slightly. */
+.k-sway { transform-origin: 0 0; animation: ksway 8s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes ksway {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  25% { transform: rotate(1.8deg) translateX(.8px); }
+  50% { transform: rotate(.3deg) translateX(.2px); }
+  75% { transform: rotate(-1.6deg) translateX(-.7px); }
+}
+.k-sway-sit { animation-name: ksway-sit; }
+@keyframes ksway-sit { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(.7deg); } 70% { transform: rotate(-.6deg); } }
 /* Breathing: a slightly quicker breath in, a longer breath out, then a short rest. */
 .k-breathe { transform-origin: 0 0; animation: kbreathe 4s infinite; }
 @keyframes kbreathe {

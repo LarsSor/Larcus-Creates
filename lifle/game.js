@@ -323,8 +323,10 @@
     // Hand-held sway: two slow, out-of-step waves per direction, faded in after 1.5s of stillness.
     const still = calmMotion ? 0 : Math.min(1, Math.max(0, (now - cam.moved - 1500) / 2500));
     const t = now / 1000;
-    const swayX = (Math.sin(t * 0.23) + 0.5 * Math.sin(t * 0.61 + 1.3)) * 0.16 * still;
-    const swayY = (Math.sin(t * 0.31 + 0.7) + 0.5 * Math.sin(t * 0.53)) * 0.12 * still;
+    const swayX = (Math.sin(t * 0.23) + 0.5 * Math.sin(t * 0.61 + 1.3)) * 0.3 * still;
+    const swayY = (Math.sin(t * 0.31 + 0.7) + 0.5 * Math.sin(t * 0.53)) * 0.22 * still;
+    // ...and the camera breathes in and out very slowly (a tiny zoom).
+    const zoom = calmMotion ? 1.05 : 1.06 + Math.sin(t * 0.19) * 0.01;
     // Ease toward the target: covers about 63% of the distance every 0.3s, whatever the frame rate.
     const k = 1 - Math.exp(-dt / 300);
     cam.x += (cam.tx + swayX - cam.x) * k;
@@ -332,7 +334,7 @@
     if (sceneNow) {
       sceneNow.div.querySelectorAll('.layer').forEach((ly) => {
         const d = Number(ly.style.getPropertyValue('--d')) || 0;
-        const tf = `translate3d(${(-cam.x * d * 40).toFixed(2)}px, ${(-cam.y * d * 24).toFixed(2)}px, 0) scale(1.05)`;
+        const tf = `translate3d(${(-cam.x * d * 40).toFixed(2)}px, ${(-cam.y * d * 24).toFixed(2)}px, 0) scale(${zoom.toFixed(4)})`;
         if (ly.style.transform !== tf) ly.style.transform = tf; // only touch the page when something moved
       });
     }

@@ -65,22 +65,27 @@
     let leaves = '';
     for (let layer = 0; layer < 4; layer++) {
       const n = 7 - layer;
+      // The two lighter, outer leaf layers rustle on their own on top of the sway.
+      if (layer >= 2) leaves += `<g class="k-rustle" style="animation-delay:-${(r() * 3).toFixed(1)}s">`;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r() * 0.6, d = (1 - layer * 0.22) * 58;
         leaves += `<circle cx="${(Math.cos(a) * d * 1.1).toFixed(1)}" cy="${(-150 + Math.sin(a) * d * 0.8 - layer * 10).toFixed(1)}" r="${(46 - layer * 6 + r() * 10).toFixed(1)}" fill="${pal[layer]}"/>`;
       }
+      if (layer >= 2) leaves += '</g>';
     }
+    // Wind: the branches and leaves sway from the top of the trunk, each tree on its own timing.
+    const wind = `class="k-wind" style="animation-duration:${(5 + r() * 3).toFixed(1)}s;animation-delay:-${(r() * 8).toFixed(1)}s"`;
     return `<g transform="translate(${x} ${y}) scale(${s})">
       <ellipse cx="6" cy="2" rx="90" ry="14" fill="#000" opacity=".16"/>
       <path d="M-12 0 Q -8 -60 -16 -110 L 16 -110 Q 8 -60 12 0 Z" fill="#6b4529"/>
       <path d="M2 0 Q 4 -60 0 -110 L 16 -110 Q 8 -60 12 0 Z" fill="#553620"/>
-      <path d="M-4 -95 Q -30 -120 -40 -140 M 6 -100 Q 30 -125 34 -146" stroke="#5a3a22" stroke-width="7" fill="none" stroke-linecap="round"/>
-      ${leaves}</g>`;
+      <g ${wind}><path d="M-4 -95 Q -30 -120 -40 -140 M 6 -100 Q 30 -125 34 -146" stroke="#5a3a22" stroke-width="7" fill="none" stroke-linecap="round"/>
+      ${leaves}</g></g>`;
   };
-  K.bush = (x, y, s = 1, pal = ['#2f6b34', '#41893f', '#62ad4f']) => `<g transform="translate(${x} ${y}) scale(${s})">
+  K.bush = (x, y, s = 1, pal = ['#2f6b34', '#41893f', '#62ad4f']) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="k-bush" style="animation-delay:-${((x * 0.37) % 5).toFixed(1)}s">
     <ellipse cx="0" cy="2" rx="70" ry="10" fill="#000" opacity=".15"/>
     <circle cx="-38" cy="-24" r="30" fill="${pal[0]}"/><circle cx="34" cy="-22" r="32" fill="${pal[0]}"/><circle cx="0" cy="-36" r="38" fill="${pal[1]}"/>
-    <circle cx="-14" cy="-50" r="20" fill="${pal[2]}"/><circle cx="22" cy="-42" r="16" fill="${pal[2]}"/></g>`;
+    <circle cx="-14" cy="-50" r="20" fill="${pal[2]}"/><circle cx="22" cy="-42" r="16" fill="${pal[2]}"/></g></g>`;
   // Lots of grass blades between y0 and y1.
   K.grass = (seed, n, x0, x1, y0, y1, cols = ['#3f8f3a', '#5aa84b', '#79c25e'], len = [10, 26]) => {
     const r = K.rng(seed);
@@ -129,6 +134,9 @@
     // A thin darker outline on every shape keeps people crisp at any size.
     const ol = (c) => ` stroke="${K.shade(c, 0.62)}" stroke-width=".9" stroke-linejoin="round"`;
     const sit = !!o.sit;
+    // Every person moves on their own timing: this number picks their rhythms.
+    const pseed = Math.abs(o.x * 1.37 + o.y * 2.11 + (o.h || 0));
+    const per = (min, spread, mul = 1) => (min + ((pseed * mul) % (spread * 10)) / 10).toFixed(1); // a duration in [min, min+spread)
     let g = '';
     // shadow
     g += `<ellipse cx="0" cy="0" rx="${P.sw + 8}" ry="3.5" fill="#000" opacity=".2"/>`;
@@ -160,12 +168,18 @@
       g += `<rect x="${-P.sw - 6 + lean}" y="${P.sy - armLen + 4}" width="7" height="${armLen}" rx="3.5" fill="${top}" transform="rotate(-14 ${-P.sw + lean} ${P.sy})"/><circle cx="${-P.sw - 8 + lean}" cy="${P.sy - armLen + 2}" r="4" fill="${skin}"/>`;
       g += `<rect x="${P.sw - 1 + lean}" y="${P.sy - armLen + 4}" width="7" height="${armLen}" rx="3.5" fill="${topD}" transform="rotate(14 ${P.sw + lean} ${P.sy})"/><circle cx="${P.sw + 8 + lean}" cy="${P.sy - armLen + 2}" r="4" fill="${skin}"/>`;
     } else {
-      g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/><circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/>`;
-      g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/><circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/>`;
+      // Resting arms drift a little from the shoulder, each on its own beat.
+      const armDur = per(4.2, 3, 1.3);
+      g += `<g class="k-arm" style="transform-origin:${-P.sw - 1.5 + lean}px ${P.sy + 2}px;animation-duration:${armDur}s;animation-delay:-${per(0, 4, 2.1)}s">`;
+      g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/><circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/></g>`;
+      g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;animation-duration:${armDur}s;animation-delay:-${per(0, 4, 3.7)}s">`;
+      g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/><circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/></g>`;
     }
     // neck + head
     const hx = lean * 1.6;
     g += `<rect x="${hx - 3.5}" y="${headY + P.hr - 3}" width="7" height="${P.sy - headY - P.hr + 5}" fill="${skinD}"/>`;
+    // The head (ears, hair, face, hat) tilts and nods slowly, pivoting at the neck.
+    g += `<g class="k-head" style="transform-origin:${hx}px ${headY + P.hr}px;animation-duration:${per(5.5, 4, 1.9)}s;animation-delay:-${per(0, 8, 2.9)}s">`;
     g += `<circle cx="${hx - P.hr}" cy="${headY + 1}" r="${P.hr * 0.28}" fill="${skinD}"/><circle cx="${hx + P.hr}" cy="${headY + 1}" r="${P.hr * 0.28}" fill="${skinD}"/>`;
     g += `<ellipse cx="${hx}" cy="${headY}" rx="${P.hr}" ry="${P.hr * 1.08}" fill="${skin}"${ol(skin)}/>`;
     g += `<path d="M${hx + P.hr * 0.2} ${headY - P.hr} A ${P.hr} ${P.hr * 1.08} 0 0 1 ${hx + P.hr * 0.2} ${headY + P.hr * 1.08} A ${P.hr * 0.7} ${P.hr} 0 0 0 ${hx + P.hr * 0.2} ${headY - P.hr}" fill="${skinD}" opacity=".35"/>`;
@@ -205,15 +219,18 @@
       if (age === 'elder') g += `<path d="M${hx - hr * 0.62} ${ey + hr * 0.02} l -${hr * 0.12} ${hr * 0.06} M${hx + hr * 0.62} ${ey + hr * 0.02} l ${hr * 0.12} ${hr * 0.06}" stroke="${skinD}" stroke-width="${hr * 0.06}"/>`;
       if (o.glasses) g += `<g fill="none" stroke="#3a2a20" stroke-width="${hr * 0.07}"><circle cx="${hx - ex}" cy="${ey}" r="${hr * 0.27}"/><circle cx="${hx + ex}" cy="${ey}" r="${hr * 0.27}"/><path d="M${hx - ex + hr * 0.27} ${ey} h ${2 * ex - hr * 0.54}"/></g>`;
     }
-    if (sit) g += '</g>';
     if (o.hat) g += `<path d="M${hx - hr * 0.6} ${headY - hr * 0.8} L ${hx + hr * 0.1} ${headY - hr * 2.6} L ${hx + hr * 0.7} ${headY - hr * 0.75} Z" fill="${o.hat}"/><circle cx="${hx + hr * 0.1}" cy="${headY - hr * 2.6}" r="${hr * 0.22}" fill="#fff"/><path d="M${hx - hr * 0.35} ${headY - hr * 1.4} l ${hr * 0.85} ${-hr * 0.15}" stroke="#fff" stroke-width="${hr * 0.15}" opacity=".7"/>`;
+    g += '</g>'; // end of head
+    if (sit) g += '</g>';
     const s = o.h / 100;
     // Animated people get an outer group, so a CSS animation never replaces their position.
     // Everyone breathes: a tiny rise and fall from the feet up.
     // Each person breathes at their own pace (3.4-4.8s per breath).
     const bseed = Math.abs(o.x * 3.17 + o.y);
     const br = `style="animation-duration:${(3.4 + (bseed % 15) / 10).toFixed(1)}s;animation-delay:-${((bseed % 31) / 10).toFixed(1)}s"`;
-    const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g class="k-breathe" ${br}>${g}</g></g>`;
+    // Standing people shift their weight from foot to foot; sitting people barely move.
+    const sway = `class="k-sway${sit ? ' k-sway-sit' : ''}" style="animation-duration:${per(6.5, 4, 1.1)}s;animation-delay:-${per(0, 9, 3.3)}s"`;
+    const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g ${sway}><g class="k-breathe" ${br}>${g}</g></g></g>`;
     return o.cls ? `<g class="${o.cls}">${body}</g>` : body;
   };
 
