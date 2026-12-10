@@ -139,6 +139,15 @@ button, input { font: inherit; }
 @keyframes fxflicker { 0%, 100% { opacity: .85; } 9% { opacity: 1; } 17% { opacity: .72; } 31% { opacity: .95; } 38% { opacity: .66; } 52% { opacity: 1; } 66% { opacity: .8; } 79% { opacity: .97; } 88% { opacity: .7; } }
 .fx.beat .fx-glow { animation: fxbeat .48s cubic-bezier(.2,.7,.4,1) infinite; }
 @keyframes fxbeat { 0% { opacity: 1; } 100% { opacity: .55; } }
+.fx-clouds {
+  inset: 40% -60% 0 -60% !important; /* lower part of the screen (the ground), extra wide so it can slide */
+  background:
+    radial-gradient(ellipse 18% 30% at 20% 55%, rgba(20,35,45,.2), rgba(20,35,45,0) 70%),
+    radial-gradient(ellipse 14% 22% at 52% 75%, rgba(20,35,45,.15), rgba(20,35,45,0) 70%),
+    radial-gradient(ellipse 20% 28% at 82% 50%, rgba(20,35,45,.18), rgba(20,35,45,0) 70%);
+  animation: fxclouds 48s linear infinite;
+}
+@keyframes fxclouds { 0% { transform: translateX(-22%); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(22%); opacity: 0; } }
 .fx-particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 /* Film grain: a noise tile that jumps to a new spot 12 times a second */
 .fx-grain { position: absolute; inset: -50%; pointer-events: none; z-index: 3; opacity: .06; mix-blend-mode: overlay; animation: fxgrain .5s infinite; }
@@ -235,7 +244,10 @@ button, input { font: inherit; }
 .k-arm { animation: karm 5s cubic-bezier(.37,0,.63,1) infinite alternate; }
 .k-arm-r { animation-name: karm-r; }
 @keyframes karm { from { transform: rotate(-2deg); } to { transform: rotate(5deg); } }
-@keyframes karm-r { from { transform: rotate(2deg); } to { transform: rotate(-5deg); } }
+/* The right arm also fidgets once per (longer) cycle: the hand lifts a little, as if to
+   gesture or adjust something, then drops back. Real people rarely stand perfectly still. */
+@keyframes karm-r { 0%, 100% { transform: rotate(2deg); } 20% { transform: rotate(-3deg); } 40%, 48% { transform: rotate(-5deg); }
+  54% { transform: rotate(-26deg); } 58% { transform: rotate(-31deg); } 62% { transform: rotate(-28deg); } 66% { transform: rotate(-32deg); } 74% { transform: rotate(-6deg); } 86% { transform: rotate(0deg); } }
 /* Weight shift: the whole body leans from the feet, left then right, with a
    little hip shift. Sitting people only rock very slightly. */
 .k-sway { transform-origin: 0 0; animation: ksway 8s cubic-bezier(.45,0,.55,1) infinite; }
@@ -251,8 +263,16 @@ button, input { font: inherit; }
    Legs swing from the hip, arms swing opposite to the legs, and the body
    rises over each step and dips as the foot lands. */
 .k-leg { animation: kwalkleg 1s infinite cubic-bezier(.37,0,.63,1); }
-@keyframes kwalkleg { 0%, 100% { transform: rotate(16deg); } 50% { transform: rotate(-16deg); } }
-@keyframes krunleg { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-34deg); } }
+/* Legs, seen roughly from the front: the planted leg rolls under the body, and the swinging leg
+   LIFTS (it looks shorter because the knee bends toward you), instead of scissoring stiffly. */
+@keyframes kwalkleg { 0%, 100% { transform: rotate(10deg) scaleY(1); } 25% { transform: rotate(3deg) scaleY(1); } 50% { transform: rotate(-10deg) scaleY(1); }
+  62% { transform: rotate(-6deg) scaleY(.9); } 75% { transform: rotate(0deg) scaleY(.85); } 88% { transform: rotate(7deg) scaleY(.95); } }
+@keyframes krunleg { 0%, 100% { transform: rotate(22deg) scaleY(1); } 30% { transform: rotate(0deg) scaleY(1); } 50% { transform: rotate(-26deg) scaleY(.97); }
+  65% { transform: rotate(-10deg) scaleY(.72); } 80% { transform: rotate(8deg) scaleY(.68); } 92% { transform: rotate(18deg) scaleY(.9); } }
+/* Hip sway: the body leans a touch toward the standing leg each step (one sway per stride) */
+@keyframes kwalksway { 0%, 100% { transform: rotate(1.2deg) translateX(.6px); } 50% { transform: rotate(-1.2deg) translateX(-.6px); } }
+@keyframes krunsway { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(-2deg); } }
+.k-hips { transform-origin: 0 0; animation: kwalksway 1s cubic-bezier(.37,0,.63,1) infinite; }
 @keyframes kwalkarm { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
 @keyframes krunarm { 0%, 100% { transform: rotate(-36deg); } 50% { transform: rotate(32deg); } }
 .k-bob { transform-origin: 0 0; animation: kwalkbob .5s infinite; }
@@ -279,15 +299,17 @@ button, input { font: inherit; }
   background: rgba(10,10,20,.55); backdrop-filter: blur(6px); font-weight: 700; font-size: 15px;
 }
 #stage-label.pop { animation: pop .5s ease-out; }
-/* The 30-second timer under the question */
-.timer { display: flex; align-items: center; gap: 10px; width: min(560px, 92vw); }
-.timer-track { flex: 1; height: 8px; border-radius: 99px; background: rgba(10,10,20,.45); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+/* The 30-second timer, attached to the bottom edge of the question box (inside it),
+   so it is always readable and never covers scene art */
+#prompt-text { display: block; }
+.timer { display: flex; align-items: center; gap: 10px; margin: 12px -8px -8px; }
+.timer-track { flex: 1; height: 8px; border-radius: 99px; background: rgba(29,26,43,.14); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.15); }
 .timer-fill { height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #5ad19a, #9be36a); transform-origin: left center; transition: background .4s; }
-.timer-num { min-width: 34px; padding: 3px 9px; border-radius: 99px; background: rgba(10,10,20,.55); backdrop-filter: blur(6px);
+.timer-num { min-width: 34px; padding: 3px 9px; border-radius: 99px; background: #1d1a2b; color: #fff;
   font-weight: 900; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .timer.low .timer-fill { background: linear-gradient(90deg, #ffb33d, #ffd23f); }
 .timer.danger .timer-fill { background: linear-gradient(90deg, #ff4d4d, #ff7a5a); }
-.timer.danger .timer-num { color: #ff8a8a; animation: tpulse 1s ease-out infinite; }
+.timer.danger .timer-num { background: #e0443a; color: #fff; animation: tpulse 1s ease-out infinite; }
 @keyframes tpulse { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .timer.off { visibility: hidden; }
 .dots { display: flex; gap: 6px; }
@@ -320,16 +342,17 @@ button, input { font: inherit; }
   position: fixed; left: 50%; top: 50%; z-index: 25; pointer-events: none;
   transform: translate(-50%, -50%); text-align: center; opacity: 0;
 }
-.points.show { animation: points 1.05s ease-out forwards; }
+.points.show { animation: points 1.65s ease-out forwards; } /* 0.6s longer, so the top answer can be read */
 .points .num { font-size: clamp(72px, 18vw, 140px); font-weight: 900; line-height: 1; text-shadow: 0 6px 0 rgba(0,0,0,.25), 0 0 40px rgba(0,0,0,.35); }
 .points .sub { margin-top: 6px; font-size: 22px; font-weight: 800; padding: 6px 14px; border-radius: 999px; background: rgba(0,0,0,.45); display: inline-block; }
+.points .most { margin-top: 8px; font-size: 17px; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 .points.t4 .num { color: #ffcc3d; } .points.t3 .num { color: #7dffb0; } .points.t2 .num { color: #8fd3ff; }
 .points.t1 .num { color: #ffb38a; } .points.t0 .num { color: #ff7a7a; }
 @keyframes points {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
-  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
-  30% { transform: translate(-50%, -50%) scale(1); }
-  80% { opacity: 1; }
+  11.5% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } /* same pop-in speed as before... */
+  19% { transform: translate(-50%, -50%) scale(1); }
+  87% { opacity: 1; }                                                  /* ...but it stays up longer */
   100% { opacity: 0; transform: translate(-50%, -62%) scale(1); }
 }
 
@@ -420,6 +443,11 @@ button, input { font: inherit; }
   opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* During a stage the toast sits just above the answer box, never on top of it */
+.toast.on-stage { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 96px); }
+/* Results: the player's own answer, marked with a pill and "← you" */
+.you-pill { padding: 1px 9px; border-radius: 999px; background: #ffe27a; color: #1d1a2b; }
+.you-tag { font-weight: 800; color: #c9761a; font-size: 13px; }
 
 /* ---------- Phones ---------- */
 @media (max-width: 560px) {
@@ -434,6 +462,9 @@ button, input { font: inherit; }
 /* Narrow phones: drop the stage label below the sound button so they never touch. */
 @media (max-width: 499px) {
   .stage-meta { margin: 46px 0 0; }
+  /* Results stats: a tidy 2 x 2 grid instead of 3 + 1 */
+  .res-stats { display: grid; grid-template-columns: 1fr 1fr; max-width: 340px; margin-left: auto; margin-right: auto; }
+  .toast.on-stage { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene svg *, #menu::before, #menu::after, .logo span, .lifeline * { animation: none !important; }

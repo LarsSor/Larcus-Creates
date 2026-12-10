@@ -18,10 +18,11 @@
 
   // light: [x, y] of the main light, rgb: its colour, glow: how bright (0-1), reach: size (0-1 of screen width)
   // shade: how dark the far corners get, mode: which particles, rays/flare: sun effects,
-  // flicker/beat: the light moves with a fire or the music, grade: CSS colour grading
+  // flicker/beat: the light moves with a fire or the music, clouds: cloud shadows drift over the ground,
+  // grade: CSS colour grading
   const LOOK = {
     delivery:   { light: [800, 40], rgb: '255,252,240', glow: 0.35, reach: 0.7, shade: 0.2, mode: null },
-    playground: { light: [1330, 150], rgb: '255,240,200', glow: 0.55, reach: 0.55, shade: 0.28, mode: 'pollen', rays: true, flare: true },
+    playground: { light: [1330, 150], rgb: '255,240,200', glow: 0.55, reach: 0.55, shade: 0.28, mode: 'pollen', rays: true, flare: true, clouds: true },
     bedroom:    { light: [300, 560], rgb: '255,190,110', glow: 0.5, reach: 0.4, shade: 0.5, mode: 'dust', night: true, grade: 'saturate(.85) contrast(1.08)' },
     party:      { light: [1325, 265], rgb: '255,246,225', glow: 0.4, reach: 0.6, shade: 0.25, mode: 'dust', rays: true },
     skatepark:  { light: [1390, 450], rgb: '255,170,95', glow: 0.6, reach: 0.6, shade: 0.35, mode: 'dust', rays: true, flare: true, grade: 'saturate(.9) contrast(1.08)' },
@@ -33,9 +34,9 @@
     office:     { light: [800, 40], rgb: '232,242,255', glow: 0.35, reach: 0.7, shade: 0.28, mode: 'dust' },
     kitchen:    { light: [800, 195], rgb: '255,190,120', glow: 0.5, reach: 0.55, shade: 0.32, mode: 'dust', rays: true },
     car:        { light: [1190, 240], rgb: '255,70,55', glow: 0.35, reach: 0.35, shade: 0.45, mode: 'lights', night: true, grade: 'saturate(.85) contrast(1.1)' },
-    sideline:   { light: [262, 105], rgb: '255,242,205', glow: 0.5, reach: 0.55, shade: 0.25, mode: 'pollen', rays: true, flare: true },
+    sideline:   { light: [262, 105], rgb: '255,242,205', glow: 0.5, reach: 0.55, shade: 0.25, mode: 'pollen', rays: true, flare: true, clouds: true },
     bingo:      { light: [800, 80], rgb: '255,215,160', glow: 0.35, reach: 0.65, shade: 0.32, mode: 'dust' },
-    garden:     { light: [1375, 95], rgb: '255,244,205', glow: 0.55, reach: 0.55, shade: 0.25, mode: 'pollen', rays: true, flare: true },
+    garden:     { light: [1375, 95], rgb: '255,244,205', glow: 0.55, reach: 0.55, shade: 0.25, mode: 'pollen', rays: true, flare: true, clouds: true },
     fireside:   { light: [680, 520], rgb: '255,140,55', glow: 0.55, reach: 0.5, shade: 0.5, mode: 'embers', flicker: true, grade: 'saturate(.9) contrast(1.08)' }
   };
   const DEFAULT = { light: [800, 200], rgb: '255,245,225', glow: 0.3, reach: 0.6, shade: 0.28, mode: 'dust' };
@@ -86,6 +87,7 @@
       }
       el('fx-rays', fx).style.backgroundImage = `conic-gradient(from 0deg at var(--lx) var(--ly), ${stops.join(', ')})`;
     }
+    if (look.clouds) el('fx-clouds', fx); // shadows of passing clouds sliding over the ground
     el('fx-shade', fx);
     const a = { div, scene, look, fx };
     attached.push(a);

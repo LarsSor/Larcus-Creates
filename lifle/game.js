@@ -136,6 +136,7 @@
   // LOWEST of them, so listing lots of guesses ("snacks pencils toys books lunch")
   // never pays off. Typos only count when nothing matches exactly (so "toast"
   // never turns into "roast"). Unmatched answers score 0.
+  const LIST_PENALTY = 30; // points lost for listing several different answers at once
   function scoreAnswer(text, prompt) {
     const ans = prep(text);
     let hits = [];
@@ -146,9 +147,13 @@
     if (ans.toks.length) { collect(false); if (!hits.length) collect(true); }
     const inside = (a, b) => b.start <= a.start && a.end <= b.end && (b.end - b.start) > (a.end - a.start);
     const kept = hits.filter((h) => !hits.some((o) => o.g !== h.g && inside(h.span, o.span)));
-    // Several different groups matched? Take the lowest-scoring one (anti-listing rule).
+    // Anti-listing rule: if the answer matched 2 or more DIFFERENT groups ("sports car motorbike boat"),
+    // take the lowest-scoring group and subtract LIST_PENALTY. A longer match that contains a shorter
+    // one ("video games" contains "games") was already merged into one match by the filter above.
     const pick = kept.reduce((a, h) => (!a || h.g.pts < a.pts ? h.g : a), null);
-    return pick ? { points: pick.pts, label: pick.label } : { points: 0, label: null };
+    if (!pick) return { points: 0, label: null, listed: false };
+    const listed = new Set(kept.map((h) => h.g)).size >= 2;
+    return { points: listed ? Math.max(0, pick.pts - LIST_PENALTY) : pick.pts, label: pick.label, listed };
   }
   // Turn "Best, alias = 100 | Other = 80" into groups of prepared aliases.
   const PROMPTS = {};
@@ -285,7 +290,10 @@
     const portrait = innerWidth < innerHeight, scale = Math.max(innerWidth / 1600, innerHeight / 900);
     b.div.querySelectorAll('.layer').forEach((ly) => {
       const blur = Number(ly.dataset.blur);
-      ly.style.filter = blur ? `blur(${(blur * scale * 0.55).toFixed(2)}px)` : ''; // light depth of field, kept crisp
+      // Light depth of field, kept crisp. The farthest layers also get a little haze (softer colour
+      // and contrast), the way distant things look through air.
+      const far = Number(ly.style.getPropertyValue('--d')) < 0.2;
+      ly.style.filter = (blur ? `blur(${(blur * scale * 0.55).toFixed(2)}px)` : '') + (far ? ' saturate(.86) contrast(.94)' : '');
       const svg = ly.querySelector('svg');
       if (svg) svg.setAttribute('viewBox', portrait ? `${(b.scene.focus || 800) - 800} 0 1600 900` : '0 0 1600 900');
     });
@@ -431,14 +439,19 @@
     num.className = 'num'; num.textContent = '+' + res.points;
     const sub = document.createElement('div');
     sub.className = 'sub';
-    sub.textContent = res.points >= 100 ? `Perfect, ${nm()}! ${res.label}`
+    sub.textContent = res.listed ? 'Pick one answer!' // they listed several answers
+      : res.points >= 100 ? `Perfect, ${nm()}! ${res.label}`
       : res.points >= 75 ? 'Great! ' + res.label
       : res.points >= 40 ? 'Not bad: ' + res.label
       : res.points > 0 ? 'Hmm, not very age-like' : `Nobody that age says that, ${nm()}!`;
-    el.append(num, sub);
+    // Under that: what most people said (or praise if they said it too).
+    const most = document.createElement('div');
+    most.className = 'most';
+    most.textContent = res.label && res.label === res.best ? 'You said what most people said!' : `Most said: ${res.best}`;
+    el.append(num, sub, most);
     void el.offsetWidth; el.classList.add('show');
     A.sfx('chime', tierOf(res.points));
-    return sleep(1050).then(() => { el.className = 'points'; });
+    return sleep(1650).then(() => { el.className = 'points'; }); // 0.6s longer than before, to read the top answer
   }
 
   /* ================= 6. The life ================= */
@@ -451,9 +464,23 @@
   // At 10s left it turns amber, at 5s red with a tick each second. At 0 the answer is sent.
   const timerEl = $('#timer'), timerFill = $('#timer-fill'), timerNum = $('#timer-num');
   let timerId = null, timeLeft = 0, timerLast = 0, lastShown = -1;
+  // The time left is saved (under its own key, so the life save format is unchanged)
+  // about once a second, so refreshing mid-question resumes the clock instead of restarting it.
+  const TIMER_KEY = 'lifle-timer-v1';
+  function saveTimer(q) {
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify({ date: today.key, q, left: Math.round(timeLeft) })); } catch (e) { /* storage blocked */ }
+  }
+  function clearSavedTimer() { try { localStorage.removeItem(TIMER_KEY); } catch (e) { /* storage blocked */ } }
+  function savedTimeFor(q) {
+    try {
+      const t = JSON.parse(localStorage.getItem(TIMER_KEY));
+      if (t && t.date === today.key && t.q === q && t.left > 0) return Math.min(TIME_LIMIT * 1000, Math.max(1000, t.left));
+    } catch (e) { /* storage blocked or bad data */ }
+    return TIME_LIMIT * 1000;
+  }
   function startTimer() {
     stopTimer();
-    timeLeft = TIME_LIMIT * 1000; timerLast = performance.now(); lastShown = -1;
+    timeLeft = savedTimeFor(life.answers.length); timerLast = performance.now(); lastShown = -1;
     timerEl.classList.remove('off', 'low', 'danger');
     timerId = setInterval(tickTimer, 50);
     tickTimer();
@@ -469,17 +496,17 @@
     if (secs !== lastShown) {
       lastShown = secs;
       timerNum.textContent = secs;
+      saveTimer(life.answers.length); // remember the time left (once a second)
       timerEl.classList.toggle('low', secs <= 10 && secs > 5);
       timerEl.classList.toggle('danger', secs <= 5);
       if (secs <= 5 && secs > 0) { A.sfx('click'); timerNum.style.animation = 'none'; void timerNum.offsetWidth; timerNum.style.animation = ''; }
     }
     if (timeLeft <= 0) { stopTimer(); timeUp(); }
   }
-  // Time's up: send whatever is typed (cut to 5 words). An empty box scores 0.
+  // Time's up: send whatever is typed, ALL of it (the 5-word limit only applies when you press Enter).
+  // An empty box scores 0. The listing rule still applies.
   function timeUp() {
     if (busy) return;
-    const input = $('#answer');
-    input.value = input.value.trim().split(/\s+/).filter(Boolean).slice(0, MAX_WORDS).join(' ');
     toast("Time's up!");
     submitAnswer(true);
   }
@@ -557,7 +584,7 @@
     label.classList.remove('pop'); void label.offsetWidth; label.classList.add('pop');
     document.querySelectorAll('.dots i').forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
     const box = $('#prompt');
-    box.textContent = p.q;
+    $('#prompt-text').textContent = p.q; // the timer bar is inside the box too, so only set the text part
     box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
     const input = $('#answer');
     input.value = ''; input.disabled = false; $('#submit').disabled = false;
@@ -572,11 +599,12 @@
     // Shake the box (and optionally show a message) instead of submitting.
     const reject = (msg) => { input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.focus(); if (msg) toast(msg); };
     if (!text && !outOfTime) { reject(); return; }
-    if (wordCount(text) > MAX_WORDS) { reject(`Keep it short: ${MAX_WORDS} words max!`); return; }
+    if (!outOfTime && wordCount(text) > MAX_WORDS) { reject(`Keep it short: ${MAX_WORDS} words max!`); return; }
     busy = true;
-    stopTimer();
+    stopTimer(); clearSavedTimer(); // answered: the next question starts from a full 30s
     input.disabled = true; $('#submit').disabled = true;
     const i = life.answers.length, res = scoreAnswer(text, today.prompts[i]);
+    res.best = bestAnswer(today.prompts[i]); // shown under the points
     // Dev helper: open the game with ?debug in the URL to log answers that matched nothing.
     if (DEBUG && !res.label) console.log(`LIFLE unmatched: [${STAGES[i].id}] [${today.prompts[i].q}] -> [${text}]`);
     life.answers.push({ text, points: res.points, label: res.label });
@@ -686,11 +714,13 @@
       head.append(el('span', 'res-emoji', s.emoji), el('span', 'res-stage', `Age ${s.age} · ${s.name}`),
         el('span', 'res-rating', s.ranks[tierOf(a.points)]), el('span', 'res-pts', a.points + ' / 100'));
       const yours = el('p', 'res-line', 'Your answer: '); yours.append(el('b', '', a.text || '(none)'));
-      const best = el('p', 'res-line', 'Best answer: '); best.append(el('b', '', bestAnswer(p)));
+      // If the player's answer is the best one or one of the popular ones, mark it with a pill and "← you".
+      const mine = (label) => (a.label && a.label === label ? [el('b', 'you-pill', label), el('span', 'you-tag', ' ← you')] : [el('b', '', label)]);
+      const best = el('p', 'res-line', 'Best answer: '); best.append(...mine(bestAnswer(p)));
       // The other popular answers, so players learn what people really say.
       const top = p.groups.slice().sort((x, y) => y.pts - x.pts).filter((g) => g.label !== bestAnswer(p)).slice(0, 4);
       const tops = el('p', 'res-top', 'Also popular: ');
-      top.forEach((g, k) => { tops.append(el('b', '', g.label), ` ${g.pts}` + (k < top.length - 1 ? ' · ' : '')); });
+      top.forEach((g, k) => { tops.append(...mine(g.label), ` ${g.pts}` + (k < top.length - 1 ? ' · ' : '')); });
       card.append(head, el('p', 'res-q', p.q), yours, best, tops,
         el('p', 'res-sub', `Better than ${stagePct(a.points)}% of ${s.plural} today`));
       list.append(card);
@@ -735,6 +765,7 @@
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg; t.classList.add('show');
+    t.classList.toggle('on-stage', $('#stage').classList.contains('active')); // stay clear of the answer box
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
   }
 
@@ -775,7 +806,8 @@
     $('#res-count').textContent = t;
   }, 1000);
 
-  function toMenu() { stopTimer(); A.sfx('click'); renderMenu(); show('menu'); setScene(null); }
+  window.addEventListener('pagehide', () => { if (timerId) saveTimer(life.answers.length); });
+  function toMenu() { if (timerId) saveTimer(life.answers.length); stopTimer(); A.sfx('click'); renderMenu(); show('menu'); setScene(null); }
   $('#play').addEventListener('click', play);
   $('#share').addEventListener('click', share);
   $('#name').addEventListener('change', () => { const n = cleanName($('#name').value); if (n) { playerName = n; try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ } } });

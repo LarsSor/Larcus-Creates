@@ -51,9 +51,11 @@
         <span id="stage-label">Age 7 · Kid</span>
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       </div>
-      <div id="prompt" class="prompt-box"></div>
-      <!-- 30-second timer: a draining bar and the seconds left -->
-      <div id="timer" class="timer" aria-live="off"><div class="timer-track"><div id="timer-fill" class="timer-fill"></div></div><span id="timer-num" class="timer-num">30</span></div>
+      <!-- The question, with the 30-second timer attached to the bottom of the same box,
+           so the timer never sits on top of scene art -->
+      <div id="prompt" class="prompt-box"><span id="prompt-text"></span>
+        <div id="timer" class="timer" aria-live="off"><div class="timer-track"><div id="timer-fill" class="timer-fill"></div></div><span id="timer-num" class="timer-num">30</span></div>
+      </div>
     </header>
     <form id="answer-form" class="answer-bar" autocomplete="off">
       <label for="answer" class="sr-only">Your answer</label>
@@ -96,7 +98,7 @@
       <ol>
         <li>Type your name, then press <b>Live today's life</b>. You're born!</li>
         <li>You live one whole life: <b>Kid (7)</b>, <b>Teen (16)</b>, <b>Young Adult (25)</b>, <b>Older Adult (45)</b>, then <b>Elderly (80)</b>.</li>
-        <li>Each stage asks you one question. Type a short answer (5 words max) and press <b>Enter</b>. You have <b>30 seconds</b>: when time runs out, whatever you typed is sent.</li>
+        <li>Each stage asks you one question. Type a short answer (5 words max) and press <b>Enter</b>. You have <b>30 seconds</b>: when time runs out, whatever you typed is sent. Pick <b>one</b> answer: listing several at once costs points!</li>
         <li>Answer the way a typical person <b>of that age</b> would. A 7-year-old's favourite thing to do is not the same as an 80-year-old's!</li>
         <li>The most typical answer scores <b>100</b>. Other good answers score 40 to 90. Answers that don't fit the age score little or nothing.</li>
         <li>Spelling is forgiving: plurals, word forms and small typos are fine.</li>

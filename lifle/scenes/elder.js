@@ -6,6 +6,33 @@
 
   /* ===================== 1. Bingo night at the community hall ===================== */
   {
+    // The bingo cage: a tiny physics simulation (gravity, bounces off the cage wall, and the wall
+    // dragging balls round as it turns), worked out once here and turned into CSS keyframes.
+    const ballPaths = (() => {
+      const R = 36, g = 600, spin = (2 * Math.PI) / 2.2, dt = 1 / 120, total = 8, rr = K.rng(77);
+      const balls = Array.from({ length: 7 }, (_, i) => ({ x: (rr() - 0.5) * 30, y: 10 + rr() * 20, vx: (rr() - 0.5) * 60, vy: 0, path: [] }));
+      for (let step = 0, t = 0; t <= total + 1e-9; step++, t = step * dt) {
+        balls.forEach((b) => {
+          if (step % 24 === 0) b.path.push([b.x, b.y]); // a keyframe every 0.2s
+          b.vy += g * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+          const d = Math.hypot(b.x, b.y);
+          if (d > R) { // hit the wall: bounce, and the turning wall drags the ball along
+            const nx = b.x / d, ny = b.y / d, vn = b.vx * nx + b.vy * ny;
+            b.x = nx * R; b.y = ny * R;
+            if (vn > 0) { b.vx -= 1.55 * vn * nx; b.vy -= 1.55 * vn * ny; }
+            const wx = -ny * spin * R, wy = nx * spin * R; // wall speed (clockwise turn)
+            b.vx += (wx - b.vx) * 0.12; b.vy += (wy - b.vy) * 0.12;
+          }
+        });
+      }
+      return balls.map((b, i) => {
+        const n = b.path.length - 1, [x0, y0] = b.path[0];
+        return `@keyframes ebt${i} {` + b.path.map(([x, y], k) => {
+          const blend = Math.max(0, (k - n * 0.92) / (n * 0.08)); // ease back to the start so the loop is seamless
+          return `${((k / n) * 100).toFixed(2)}% { transform: translate(${(x + (x0 - x) * blend).toFixed(1)}px, ${(y + (y0 - y) * blend).toFixed(1)}px); }`;
+        }).join(' ') + '}';
+      }).join('\n        ');
+    })();
     const r = K.rng(81);
     // The number board: B I N G O rows, 15 numbers each.
     let board = '';
@@ -36,8 +63,9 @@
       <!-- the cage that tumbles the balls -->
       <g transform="translate(1210 290)">
         <rect x="-6" y="0" width="12" height="44" fill="#a08a5a"/><rect x="-46" y="40" width="92" height="12" rx="4" fill="#7a5a34"/>
-        <g class="eb-cage"><circle r="46" fill="#f8e6b0" opacity=".25" stroke="#d4a64a" stroke-width="5"/><path d="M-46 0 H46 M0 -46 V46 M-32 -32 L32 32 M-32 32 L32 -32" stroke="#d4a64a" stroke-width="3"/>
-          ${T(7, (i) => `<circle cx="${(Math.cos(i) * 24).toFixed(0)}" cy="${(Math.sin(i * 2) * 24).toFixed(0)}" r="8" fill="${['#e85a5a', '#ffd23f', '#5ab0e8', '#7ac85a', '#fff'][i % 5]}"/>`)}</g>
+        <!-- The balls tumble loose inside the turning cage (see ballPaths below), then the cage wires on top -->
+        ${T(7, (i) => `<circle class="eb-tball" style="animation-name:ebt${i}" r="8" fill="${['#e85a5a', '#ffd23f', '#5ab0e8', '#7ac85a', '#fff'][i % 5]}"/>`)}
+        <g class="eb-cage"><circle r="46" fill="#f8e6b0" opacity=".25" stroke="#d4a64a" stroke-width="5"/><path d="M-46 0 H46 M0 -46 V46 M-32 -32 L32 32 M-32 32 L32 -32" stroke="#d4a64a" stroke-width="3"/></g>
       </g>
       <!-- the called ball, big -->
       <g transform="translate(250 220)"><g class="eb-ball"><circle r="96" fill="#fffdf6" stroke="#c0392b" stroke-width="14"/><circle r="70" fill="none" stroke="#f0e2c8" stroke-width="3"/>
@@ -70,6 +98,9 @@
       css: `
         .eb-cell { fill: #cfe3d6; transition: fill .4s; } .eb-cell.lit { fill: #ffd23f; }
         .eb-cage { animation: spin 2.2s linear infinite; }
+        /* Loose balls: they pile up at the bottom, get dragged up the rising side by the turning cage, and fall back */
+        .eb-tball { animation-duration: 8s; animation-timing-function: linear; animation-iteration-count: infinite; }
+        ${ballPaths}
         .eb-ball.pop { animation: ebpop .7s cubic-bezier(.2,1.6,.4,1); }
         @keyframes ebpop { from { transform: scale(.3) rotate(-90deg); } to { transform: scale(1) rotate(0); } }
         .eb-steam { animation: steam 3s ease-in-out infinite; } .eb-steam.s2 { animation-delay: -1.5s; }`,

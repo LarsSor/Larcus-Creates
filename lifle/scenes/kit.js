@@ -197,7 +197,8 @@
       const swing = (k) => `animation-name:${gait === 'run' ? 'krunarm' : 'kwalkarm'};animation-duration:${gaitLen}s;animation-timing-function:cubic-bezier(.37,0,.63,1);animation-direction:normal;animation-delay:-${k ? 0 : (gaitLen / 2).toFixed(2)}s`;
       g += `<g class="k-arm" style="transform-origin:${-P.sw - 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(0) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 2.1)}s`}">`;
       g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/>${shadeOver('rect', `x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5"`, 'k-form')}<circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/></g>`;
-      g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(1) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 3.7)}s`}">`;
+      // The right arm's cycle is longer and plays forwards only: it includes one small fidget (see karm-r).
+      g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(1) : `animation-duration:${(armDur * 2.6).toFixed(1)}s;animation-direction:normal;animation-delay:-${per(0, 9, 3.7)}s`}">`;
       g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/>${shadeOver('rect', `x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5"`, 'k-form')}<circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/></g>`;
     }
     // neck + head
@@ -259,7 +260,9 @@
     const sway = gait
       ? `class="k-bob" style="animation-name:${gait === 'run' ? 'krunbob' : 'kwalkbob'};animation-duration:${(gaitLen / 2).toFixed(2)}s"`
       : `class="k-sway${sit ? ' k-sway-sit' : ''}" style="animation-duration:${per(6.5, 4, 1.1)}s;animation-delay:-${per(0, 9, 3.3)}s"`;
-    const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g ${sway}><g class="k-breathe" ${br}>${g}</g></g></g>`;
+    // Walkers and runners also sway at the hips, once per stride.
+    const inner = gait ? `<g class="k-hips" style="animation-name:${gait === 'run' ? 'krunsway' : 'kwalksway'};animation-duration:${gaitLen}s">${g}</g>` : g;
+    const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g ${sway}><g class="k-breathe" ${br}>${inner}</g></g></g>`;
     return o.cls ? `<g class="${o.cls}">${body}</g>` : body;
   };
 
