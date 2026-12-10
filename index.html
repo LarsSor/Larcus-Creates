@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MINED</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/pixel-font.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -29,19 +32,24 @@
         <div class="opt">
           <label>Match</label>
           <div class="group" data-group="match">
-            <button data-value="timed-60">Timed 60s</button>
-            <button data-value="timed-90" class="sel">Timed 90s</button>
-            <button data-value="count-7">7 questions</button>
-            <button data-value="count-12">12 questions</button>
+            <button data-value="daily-7">Daily 7</button>
+            <button data-value="count-8">8 prompts</button>
+            <button data-value="count-12" class="sel">12 prompts</button>
+            <button data-value="count-20">20 prompts</button>
           </div>
         </div>
 
-        <div class="opt">
-          <label>Questions</label>
+        <div class="opt" id="opt-topic">
+          <label>Topics</label>
           <div class="group" data-group="category">
             <button data-value="mixed" class="sel">Mixed</button>
-            <button data-value="math">Math</button>
-            <button data-value="trivia">Trivia</button>
+            <button data-value="Food & Drink">Food &amp; Drink</button>
+            <button data-value="Animals & Nature">Animals &amp; Nature</button>
+            <button data-value="Places">Places</button>
+            <button data-value="Pop Culture">Pop Culture</button>
+            <button data-value="Sport">Sport</button>
+            <button data-value="Everyday Stuff">Everyday Stuff</button>
+            <button data-value="Science & History">Science &amp; History</button>
           </div>
         </div>
 
@@ -67,9 +75,10 @@
       </div>
     </section>
 
-    <!-- GAME: one shared cave world, both explorers in it -->
+    <!-- GAME: the prompt on top, the answer box at the bottom, the shared cave world in between -->
     <section id="play" class="screen">
       <canvas id="world"></canvas>
+      <canvas id="fxtext" aria-hidden="true"></canvas>
 
       <div class="hud">
         <div class="pcard p0" id="card0">
@@ -77,13 +86,7 @@
           <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
           <div class="ptag"></div>
         </div>
-        <div class="hud-mid">
-          <div id="clock">90</div>
-          <div class="hud-btns">
-            <button id="quit" class="small">Menu</button>
-            <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
-          </div>
-        </div>
+        <div id="qtop" class="qtop"></div>
         <div class="pcard p1" id="card1">
           <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
           <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
@@ -91,7 +94,12 @@
         </div>
       </div>
 
-      <div id="qbar" class="qbar"></div>
+      <div id="qbar" class="qbar">
+        <div class="hud-btns">
+          <button id="quit" class="small">Menu</button>
+          <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
+        </div>
+      </div>
 
       <div id="countdown" class="overlay hidden"><span id="countdown-num">3</span></div>
       <div id="results" class="overlay hidden">
@@ -109,7 +117,14 @@
   </div>
 
   <!-- Plain scripts (no build step) so the game runs by just opening this file. -->
-  <script src="js/questions.js"></script>
+  <script src="js/prompts/food.js"></script>
+  <script src="js/prompts/animals.js"></script>
+  <script src="js/prompts/places.js"></script>
+  <script src="js/prompts/pop.js"></script>
+  <script src="js/prompts/sport.js"></script>
+  <script src="js/prompts/everyday.js"></script>
+  <script src="js/prompts/science.js"></script>
+  <script src="js/banks/index.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/font.js"></script>
   <script src="js/pixel.js"></script>

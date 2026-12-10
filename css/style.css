@@ -1,23 +1,22 @@
 /*
   MINED - 8-bit UI.
-  Every text uses the 'Mined Pixel' font (css/pixel-font.css, built by tools/make_font.py).
-  It is drawn on an 8px grid, so font sizes are multiples of 8 to stay crisp.
+  The world is chunky pixel art; the text is smooth (Fredoka, with system fallbacks).
   Pixel borders: 4px box-shadows on the four sides (leaving notched corners)
   plus an inset bevel. --edge sets the border colour.
 */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+:root { --ui-font: 'Fredoka', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; }
 body {
-  font-family: 'Mined Pixel', monospace;
+  font-family: var(--ui-font); font-weight: 500;
   font-size: 16px; line-height: 24px;
   background: #120c08;
   color: #f4ead8;
   overflow-x: hidden;
-  -webkit-font-smoothing: none;
-  font-smooth: never;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
 }
 button, input { font: inherit; }
-b, strong, h1, h2, h3 { font-weight: normal; }
+b, strong, h1, h2, h3 { font-weight: 600; }
 button { cursor: pointer; }
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -27,7 +26,7 @@ button { cursor: pointer; }
 
 /* ---------- Pixel frames ---------- */
 .menu-card, .panel, .group button, .small, .big, .field,
-.pcard, .qpanel, .choices button, .results-card, #clock, .rcol {
+.pcard, .qpanel, .qcard, .choices button, .results-card, .rcol {
   --edge: #6b4a2b; --hi: rgba(255,255,255,.12); --lo: rgba(0,0,0,.45);
   border: none; border-radius: 0;
   box-shadow:
@@ -93,25 +92,36 @@ button { cursor: pointer; }
 #play.active { display: block; position: fixed; inset: 0; overflow: hidden; background: #07050a; }
 /* The world is drawn small and blown up with hard pixel edges (the 8-bit look). */
 #world { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; cursor: none; }
+#fxtext { position: absolute; left: 0; top: 0; display: block; pointer-events: none; z-index: 1; }
 
+/* Top: player cards at the sides, the prompt in the middle. */
 .hud {
   position: absolute; top: 0; left: 0; right: 0; z-index: 2;
-  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 720px) minmax(210px, 1fr); align-items: start; gap: 12px;
   padding: 10px 12px; pointer-events: none;
 }
 .hud button { pointer-events: auto; }
 .pcard {
-  min-width: 300px; max-width: 380px; padding: 8px 12px; background: rgba(10, 7, 4, 0.72); --edge: #120c08;
+  width: 100%; max-width: 260px; padding: 6px 10px; background: rgba(10, 7, 4, 0.72); --edge: #120c08;
   transition: background .2s;
 }
+.pcard.p0 { justify-self: start; }
+.pcard.p1 { justify-self: end; }
+.qtop { min-width: 0; }
+.qcard { padding: 10px 16px 12px; background: rgba(15, 10, 6, 0.88); --edge: #120c08; text-align: center; }
+.qcard.p0 { --edge: #3d8bff; }
+.qcard.p1 { --edge: #ff4d6d; }
+.qsteps { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; }
+.qsteps i { width: 20px; height: 12px; background: #3a2a1c; }
+.qsteps i.now { background: #f4ead8; }
 .pcard.p0 { --edge: #3d8bff; }
 .pcard.p1 { --edge: #ff4d6d; text-align: right; }
 .pc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .pcard.p1 .pc-top, .pcard.p1 .pc-sub { flex-direction: row-reverse; }
-.pname { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pname { min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p0 .pname { color: #7fb2ff; }
 .p1 .pname { color: #ff8aa0; }
-.pscore { font-size: 24px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.pscore { white-space: nowrap; font-size: 24px; color: #ffd23f; font-variant-numeric: tabular-nums; }
 .pc-sub { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; opacity: .85; }
 .ptag { min-height: 24px; font-size: 16px; color: #ffb347; }
 .pcard.flash-ok { animation: flashOk .5s; }
@@ -119,22 +129,16 @@ button { cursor: pointer; }
 @keyframes flashOk { 0% { background: rgba(40, 160, 80, .85); } }
 @keyframes flashBad { 0% { background: rgba(190, 40, 50, .85); } }
 
-.hud-mid { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-#clock {
-  font-size: 32px; color: #ffd23f; font-variant-numeric: tabular-nums;
-  background: rgba(10, 7, 4, 0.72); padding: 2px 16px; min-width: 70px; text-align: center;
-}
-#clock.low { color: #ff5a4a; animation: pulse .5s infinite alternate; }
-@keyframes pulse { to { transform: scale(1.12); } }
-.hud-btns { display: flex; gap: 6px; }
+.hud-btns { flex: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
 .hud-btns .small { padding: 4px 10px; font-size: 16px; opacity: .85; }
 
+/* Bottom: just the answer box (and a line of feedback above it). */
 .qbar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
   display: flex; justify-content: center; gap: 12px; padding: 10px 12px 14px;
 }
 .qpanel {
-  width: min(720px, 100%); padding: 10px 12px 12px; background: rgba(15, 10, 6, 0.88); --edge: #120c08; }
+  flex: 0 1 720px; min-width: 0; padding: 8px 12px 10px; background: rgba(15, 10, 6, 0.88); --edge: #120c08; }
 .qbar.two .qpanel { width: min(560px, 50%); }
 .qpanel.p0 { --edge: #3d8bff; }
 .qpanel.p1 { --edge: #ff4d6d; }
@@ -142,7 +146,13 @@ button { cursor: pointer; }
 .qpanel.p0 .qwho { color: #7fb2ff; }
 .qpanel.p1 .qwho { color: #ff8aa0; }
 .qprog { font-size: 16px; opacity: .6; text-transform: uppercase; }
-.qtext { font-size: 24px; line-height: 32px; min-height: 64px; margin: 4px 0 8px; }
+.qtext { font-size: 32px; line-height: 40px; font-weight: 600; margin: 6px 0 4px; }
+/* The prompt glides away during the ride down, and the next one glides in. */
+.qcard.enter { animation: qenter .8s cubic-bezier(.2, .8, .2, 1); }
+.qcard.leave { animation: qleave .7s ease-in forwards; }
+@keyframes qenter { from { opacity: 0; transform: translateY(-28px) scale(.96); } }
+@keyframes qleave { to { opacity: 0; transform: translateY(-28px) scale(.96); } }
+.qtimer div { transition: width .1s linear; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px; }
 .choices button {
   background: #2c1f14; color: #f4ead8; --edge: #120c08; padding: 10px; font-size: 16px; text-align: left; position: relative; min-height: 46px;
@@ -156,6 +166,25 @@ button { cursor: pointer; }
 .choices button.picked { --edge: #ffd23f; }
 .choices button:disabled { cursor: default; }
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+/* Typed answers */
+.qform { display: flex; gap: 12px; align-items: stretch; padding: 4px; }
+.qinput { flex: 1; min-width: 0; font-size: 24px; line-height: 32px; padding: 8px 12px; }
+.qgo { padding: 0 20px; background: #ffcf3f; color: #2a1a0a; --hi: #fff3a0; --lo: #c07010; }
+.qgo:hover { background: #ffdc5f; }
+.qgo:disabled, .qinput:disabled { opacity: .55; cursor: default; }
+.qtimer { height: 8px; margin: 10px 4px 0; background: #2a1c12; }
+.qtimer div { height: 100%; width: 100%; background: #ffd23f; }
+.qtimer.low div { background: #ff5a4a; }
+.qresult { min-height: 24px; margin: 0 4px 6px; text-align: center; }
+.qresult b { color: #fff; }
+.qresult .tier { text-transform: uppercase; margin: 0 14px 0 6px; }
+.qresult .tier.bad { color: #ff6a6a; }
+.qresult .wait { opacity: .6; margin-left: 6px; }
+.qresult .who.p0 { color: #7fb2ff; }
+.qresult .who.p1 { color: #ff8aa0; }
+.qresult .rarer { color: #a07a4e; margin-top: 4px; }
+.rcol .finds { margin-top: 4px; }
 
 /* ---------- Overlays ---------- */
 .overlay {
@@ -178,19 +207,34 @@ button { cursor: pointer; }
 .rcol .big-num { font-size: 32px; color: #ffd23f; }
 .rcol ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 16px; }
 .rcol li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
-.rcol .gem { width: 12px; height: 12px; display: inline-block; }
+.rcol .gem { width: 12px; height: 12px; display: inline-block; flex: none; }
+.rcol .big-num .of { font-size: 16px; opacity: .6; }
 .row { display: flex; gap: 12px; }
 .row .big { flex: 1; }
 
+/* Narrower screens: cards side by side on top, the prompt under them. */
+@media (max-width: 1000px) {
+  .hud { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .qtop { grid-column: 1 / -1; grid-row: 2; }
+  .qtext { font-size: 24px; line-height: 32px; }
+}
 @media (max-width: 760px) {
-  .pcard { min-width: 0; flex: 1; padding: 6px 8px; }
+  .pcard { min-width: 0; padding: 6px 8px; }
+  .qpanel { width: 100%; }
+  .hud-btns { position: static; flex-direction: row; }
+  .qbar { flex-direction: column; align-items: center; gap: 6px; }
   .pscore { font-size: 24px; }
   .pc-sub .player-layer { display: none; }
-  #clock { font-size: 24px; padding: 2px 10px; min-width: 50px; }
-  .hud-btns { flex-direction: column; }
   .qbar.two { flex-direction: column; align-items: center; gap: 6px; }
   .qbar.two .qpanel { width: 100%; }
   .qtext { font-size: 16px; min-height: 0; }
   .choices button { padding: 8px; font-size: 16px; min-height: 40px; }
   .result-cols { grid-template-columns: 1fr; }
 }
+
+/* A wrong guess gives the answer panel a little shake. */
+.qpanel.shake { animation: qshake .3s steps(6); }
+@keyframes qshake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.pscore::after { content: " pts"; font-size: 16px; opacity: .7; }
+.pdepth { white-space: nowrap; }
+.pc-sub .player-layer { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

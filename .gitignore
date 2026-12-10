@@ -1,0 +1,4 @@
+
+# Raw Wikidata downloads from tools/build_banks.py (rebuildable)
+tools/cache/
+__pycache__/
