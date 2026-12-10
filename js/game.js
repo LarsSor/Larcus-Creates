@@ -81,7 +81,7 @@
   /* ================= 2. Sound ================= */
   // The chiptune engine lives in js/sfx.js (window.Sfx, with the Sound on/off
   // buttons). These are the game's named sounds, built from its pieces.
-  var Chip = window.Sfx;
+  var Chip = window.Sfx, Cos = window.Cosmetics;
   var Sfx = {
     tone: function (f, d, type, vol, delay, slide) { Chip.tone(f, d, type, vol, delay, slide); },
     right: function () { Chip.good(); },
@@ -135,8 +135,11 @@
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
     $('#' + id).classList.add('active');
+    document.dispatchEvent(new CustomEvent('mined:screen', { detail: id }));
   }
   function toMenu() { match = null; show('menu'); }
+  // The Trading Post (js/shop.js) opens from the menu and the results.
+  window.MinedGame = { show: show, leave: function () { match = null; } };
 
   /* ================= 4. Prompts and answers ================= */
   /*
@@ -880,7 +883,9 @@
       fi: 0, swingUntil: 0, jamUntil: 0, pending: 0, from: 0, dropAt: 0, dropDur: 0, leverAt: -1e9,
       streak: 0, best: 0, answered: 0, correct: 0, qi: -1, q: null, qStart: 0,
       locked: true, done: false, botAt: 0,
-      layerIdx: 0, maxY: 0, log: []
+      layerIdx: 0, maxY: 0, log: [],
+      // You wear what you bought in the Trading Post; the bot dresses up at random.
+      look: i === 0 ? Cos.myLook() : isBot ? Cos.randomLook() : Cos.defaultLook()
     };
   }
 
@@ -1332,7 +1337,7 @@
   function drawHeadgear(g, p) {
     var sx = SHAFT_X[p.i] - camX, wy = -52 - camY, cy = cageY(p) - camY;
     var top = Math.max(wy + 6, -1);
-    if (cy - 16 > top) px(g, sx, top, 1, cy - 16 - top, ROPE);
+    if (cy - 20 > top) px(g, sx, top, 1, cy - 20 - top, ROPE);
     if (wy < -10 || wy > PH + 10) return;
     g.fillStyle = css(WOOD_D, 1);
     WHEEL.forEach(function (q) { g.fillRect(sx + q[0], wy + q[1], 1, 1); });
@@ -1453,71 +1458,121 @@
   function drawCage(g, p, t, now) {
     var fast = Math.abs(p.vel) > 45, jit = fast && Math.random() < 0.3 ? 1 : 0;
     var sx = SHAFT_X[p.i] - camX + jit, fy = cageY(p) - camY;
-    if (fy < -20 || fy > PH + 20) return;
-    var face = p.i === 0 ? 1 : -1, col = T.colors.players[p.i];
-    var stunned = now < p.jamUntil;
-    px(g, sx - 8, fy - 14, 17, 13, '#24160c');                          // back of the cage
+    if (fy < -26 || fy > PH + 20) return;
+    var face = p.i === 0 ? 1 : -1;
     // The lever: up while waiting, pulled down for the ride, back up on landing.
     var lt = now - p.leverAt, L = 0, landed = p.landAt > p.leverAt && p.dropDur === 0;
     if (p.leverAt > 0) L = landed ? Math.max(0, 1 - (now - p.landAt) / 400) : clamp((lt - 260) / 280, 0, 1);
     var reaching = p.leverAt > 0 && !landed && lt < 1500;
-    var lbx = sx + face * 6, lby = fy - 5, la = lerp(0.55, -1.15, L);
-    var lhx = Math.round(lbx + face * Math.sin(la) * 6), lhy = Math.round(lby - Math.cos(la) * 6);
-    // The miner (leans in as he pulls).
-    var pal = { y: T.colors.explorerHelmet, Y: css(rgb(T.colors.explorerHelmet), 0.72), L: '#fff6c0', s: T.colors.explorerSkin,
-      k: '#1a1010', h: '#6b4226', c: col, C: css(rgb(col), 0.7), B: '#3a2a1a', p: '#3d4f7a' };
-    var lean = reaching && lt > 200 && lt < 700 ? 1 : 0;
-    var mx = sx - 4 + face * lean, my = fy - 14 + (stunned ? 1 : 0) + lean;
-    for (var r = 0; r < MINER.length; r++) for (var c = 0; c < 9; c++) {
-      if (lean && r >= 10) { var ch2 = MINER[r].charAt(face > 0 ? c : 8 - c); if (pal[ch2]) { g.fillStyle = pal[ch2]; g.fillRect(mx - face + c, my - 1 + r, 1, 1); } continue; }
-      var ch = MINER[r].charAt(face > 0 ? c : 8 - c);
-      if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(mx + c, my + r, 1, 1); }
-    }
-    // Pickaxe: resting on the shoulder (put away while he pulls), swinging after a fight.
-    var swing = now < p.swingUntil, bf = -face, hx = sx - face * 3, hy = fy - 8;
-    {
-    var ang = swing ? (Math.sin(now / 45) > 0 ? -0.2 : 1.2) : 0.6;
-    g.fillStyle = '#8b5a2b';
-    for (var q = 0; q < 6; q++) g.fillRect(hx + Math.round(Math.cos(ang) * q * bf), hy - Math.round(Math.sin(ang) * q), 1, 1);
-    var tx = hx + Math.round(Math.cos(ang) * 6 * bf), ty = hy - Math.round(Math.sin(ang) * 6);
-    px(g, tx - 1, ty - 1, 3, 1, '#c9ced6'); px(g, tx - 1 - bf, ty, 1, 1, '#c9ced6'); px(g, tx + 1, ty, 1, 1, '#9aa1aa');
-    }
-    if (stunned) {
-      for (var st = 0; st < 3; st++) {
-        var a = now / 180 + st * 2.1;
-        px(g, sx + Math.round(Math.cos(a) * 5), my - 3 + Math.round(Math.sin(a) * 1.5), 1, 1, '#ffd23f');
-      }
-    }
-    // The frame: roof, posts, floor, a gate with bars, a flag in your colour.
-    var wd = css(WOOD_D, 1), wl = css(WOOD, 1.1);
-    px(g, sx - 9, fy - 16, 19, 2, wd); px(g, sx - 9, fy - 16, 19, 1, wl);
-    px(g, sx - 9, fy - 16, 2, 16, wd); px(g, sx + 8, fy - 16, 2, 16, wd);
-    px(g, sx - 9, fy - 2, 19, 2, wd); px(g, sx - 9, fy - 2, 19, 1, wl);
-    px(g, sx - 7, fy - 5, 15, 1, wl);
-    for (var bx = -6; bx <= 6; bx += 3) px(g, sx + bx, fy - 4, 1, 2, '#9aa1aa');
-    // The lever on the front rail, and the arm that pulls it.
-    px(g, lbx - 1, lby - 1, 3, 2, '#3a3a3a');
-    pline(g, lbx, lby - 1, lhx, lhy, '#c9ced6');
-    px(g, lhx - 1, lhy - 1, 2, 2, '#ff4d4d'); px(g, lhx - 1, lhy - 1, 1, 1, '#ffb0b0');
-    if (reaching) {
-      var ax = sx + face * 2 + face * lean, ay = my + 8, rk = clamp(lt / 260, 0, 1);
-      var ex = Math.round(lerp(ax, lhx, rk)), ey = Math.round(lerp(ay, lhy, rk));
-      pline(g, ax, ay, ex, ey, pal.c);
-      px(g, ex, ey, 1, 1, pal.s);
-    }
-    px(g, sx, fy - 17, 1, 1, '#c9ced6');
-    px(g, sx - 4, fy - 18, 1, 1, '#9aa1aa'); px(g, sx + 4, fy - 18, 1, 1, '#9aa1aa');
-    px(g, sx - 2, fy - 17, 1, 1, '#9aa1aa'); px(g, sx + 2, fy - 17, 1, 1, '#9aa1aa');
-    px(g, sx + face * 8, fy - 22, 1, 6, '#c9ced6');
-    var wave = (Math.floor(t * 5) & 1) && Math.abs(p.vel) > 5;
-    px(g, sx + face * 8 + (face > 0 ? 1 : -3), fy - 22, 3, 2, col);
-    if (wave) px(g, sx + face * 8 + (face > 0 ? 4 : -4), fy - 21, 1, 1, col);
+    drawRig(g, sx, fy, {
+      face: face, team: T.colors.players[p.i], look: p.look, t: t, now: now, L: L, reaching: reaching, lt: lt,
+      stunned: now < p.jamUntil, swing: now < p.swingUntil, moving: Math.abs(p.vel) > 5
+    });
     // Sparks off the guide rails at full speed.
     if (fast && Math.random() < 0.6) {
       var side = Math.random() < 0.5 ? -1 : 1;
       match.fx.push({ x: SHAFT_X[p.i] + side * 8, y: cageY(p) - rand(0, 14), vx: side * rand(10, 40), vy: rand(-60, -10), g: 200, life: 0.25, c: Math.random() < 0.5 ? '#ffd23f' : '#ff8a3d', sz: 1 });
     }
+    // Your trail, left behind in the shaft as you ride down.
+    if (Math.abs(p.vel) > 8 && p.look.trail.id !== 'sparks') {
+      for (var k = 0; k < 2; k++) match.fx.push(trailBit(p.look.trail, SHAFT_X[p.i] + rand(-9, 9), cageY(p) - 19 - rand(0, 4), t));
+    }
   }
+  function trailBit(tr, x, y, t) {
+    var c = tr.rainbow ? 'hsl(' + Math.round((t * 160 + Math.random() * 60) % 360) + ',90%,62%)' : tr.colors[Math.floor(Math.random() * tr.colors.length)];
+    if (tr.kind === 'bubble') return { x: x, y: y, vx: rand(-6, 6), vy: rand(-25, -8), g: -30, life: 0.9 + Math.random() * 0.6, c: c, sz: Math.random() < 0.4 ? 2 : 1 };
+    if (tr.kind === 'star') return { x: x, y: y, vx: rand(-10, 10), vy: rand(-10, 10), g: 0, life: 0.7 + Math.random() * 0.8, c: c, sz: 1 };
+    return { x: x, y: y, vx: rand(-8, 8), vy: rand(-40, -15), g: -20, life: 0.35 + Math.random() * 0.35, c: c, sz: Math.random() < 0.3 ? 2 : 1 };
+  }
+  function hslCol(h, s, l) { return 'hsl(' + Math.round(h % 360) + ',' + s + '%,' + l + '%)'; }
+  function rowSprite(g, rows, pal, x, y, flip) {
+    var w = rows[0].length;
+    for (var r = 0; r < rows.length; r++) for (var c = 0; c < w; c++) {
+      var ch = rows[r].charAt(flip ? w - 1 - c : c);
+      if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x + c, y + r, 1, 1); }
+    }
+  }
+
+  // A cage with its miner, dressed in a look (see js/cosmetics.js). (sx, fy) is the
+  // bottom centre of the cage. Used in the mine and in the Trading Post preview.
+  function drawRig(g, sx, fy, o) {
+    var face = o.face, look = o.look, t = o.t, now = o.now, F = look.cage.frame;
+    var lean = o.reaching && o.lt > 200 && o.lt < 700 ? 1 : 0;
+    px(g, sx - 8, fy - 16, 17, 15, F ? F.back : '#24160c');            // back of the cage
+    // Shirt colour: your team's, or your outfit's.
+    var O = look.outfit, shirt = o.team, shade = css(rgb(o.team), 0.7);
+    if (O.rainbow) { shirt = hslCol(t * 90, 85, 60); shade = hslCol(t * 90, 75, 42); }
+    else if (O.color) { shirt = O.color; shade = css(rgb(O.color), 0.7); }
+    var pal = { s: T.colors.explorerSkin, k: '#1a1010', h: '#6b4226', c: shirt, C: shade, B: '#3a2a1a', p: '#3d4f7a' };
+    var fpal = look.face.pal || {};
+    var lbx = sx + face * 6, lby = fy - 5, la = lerp(0.55, -1.15, o.L || 0);
+    var lhx = Math.round(lbx + face * Math.sin(la) * 6), lhy = Math.round(lby - Math.cos(la) * 6);
+    // The miner (leans in as he pulls the lever).
+    var mx = sx - 4 + face * lean, my = fy - 14 + (o.stunned ? 1 : 0) + lean;
+    for (var r = 0; r < MINER.length; r++) {
+      if (r < 3) continue;                               // the hat goes on last
+      var row = look.face.rows[r] || MINER[r], ox = 0, oy = 0;
+      if (lean && r >= 10) { ox = -face; oy = -1; }      // feet stay planted
+      for (var c = 0; c < 9; c++) {
+        var ch = row.charAt(face > 0 ? c : 8 - c), colr = fpal[ch] || pal[ch];
+        if (colr) { g.fillStyle = colr; g.fillRect(mx + c + ox, my + r + oy, 1, 1); }
+      }
+    }
+    rowSprite(g, look.hat.rows, look.hat.pal, mx, my - 1, face < 0);
+    // Pickaxe on his back shoulder, swinging after a fight.
+    var bf = -face, hx = sx - face * 3, hy = fy - 8;
+    var ang = o.swing ? (Math.sin(now / 45) > 0 ? -0.2 : 1.2) : 0.6;
+    g.fillStyle = '#8b5a2b';
+    for (var q = 0; q < 6; q++) g.fillRect(hx + Math.round(Math.cos(ang) * q * bf), hy - Math.round(Math.sin(ang) * q), 1, 1);
+    var tx = hx + Math.round(Math.cos(ang) * 6 * bf), ty = hy - Math.round(Math.sin(ang) * 6);
+    px(g, tx - 1, ty - 1, 3, 1, '#c9ced6'); px(g, tx - 1 - bf, ty, 1, 1, '#c9ced6'); px(g, tx + 1, ty, 1, 1, '#9aa1aa');
+    if (o.stunned) {
+      for (var st = 0; st < 3; st++) {
+        var a = now / 180 + st * 2.1;
+        px(g, sx + Math.round(Math.cos(a) * 5), my - 4 + Math.round(Math.sin(a) * 1.5), 1, 1, '#ffd23f');
+      }
+    }
+    // The frame: roof, posts, floor, a gate with bars.
+    var wd = F ? F.d : css(WOOD_D, 1), wl = F ? F.l : css(WOOD, 1.1), bars = F ? F.bars : '#9aa1aa';
+    px(g, sx - 9, fy - 18, 19, 2, wd); px(g, sx - 9, fy - 18, 19, 1, wl);
+    px(g, sx - 9, fy - 18, 2, 18, wd); px(g, sx + 8, fy - 18, 2, 18, wd);
+    px(g, sx - 9, fy - 2, 19, 2, wd); px(g, sx - 9, fy - 2, 19, 1, wl);
+    px(g, sx - 7, fy - 5, 15, 1, wl);
+    for (var bx = -6; bx <= 6; bx += 3) px(g, sx + bx, fy - 4, 1, 2, bars);
+    if (look.cage.glow && Math.sin(t * 3) > 0) { px(g, sx - 9, fy - 18, 1, 1, '#ffffff'); px(g, sx + 9, fy - 1, 1, 1, '#ffffff'); }
+    // The lever on the front rail, and the arm that pulls it.
+    px(g, lbx - 1, lby - 1, 3, 2, '#3a3a3a');
+    pline(g, lbx, lby - 1, lhx, lhy, '#c9ced6');
+    px(g, lhx - 1, lhy - 1, 2, 2, '#ff4d4d'); px(g, lhx - 1, lhy - 1, 1, 1, '#ffb0b0');
+    if (o.reaching) {
+      var ax = sx + face * 2 + face * lean, ay = my + 8, rk = clamp(o.lt / 260, 0, 1);
+      var ex = Math.round(lerp(ax, lhx, rk)), ey = Math.round(lerp(ay, lhy, rk));
+      pline(g, ax, ay, ex, ey, shirt);
+      px(g, ex, ey, 1, 1, pal.s);
+    }
+    // Hook and chain on the roof.
+    px(g, sx, fy - 19, 1, 1, '#c9ced6');
+    px(g, sx - 4, fy - 20, 1, 1, '#9aa1aa'); px(g, sx + 4, fy - 20, 1, 1, '#9aa1aa');
+    px(g, sx - 2, fy - 19, 1, 1, '#9aa1aa'); px(g, sx + 2, fy - 19, 1, 1, '#9aa1aa');
+    // The flag, at the front.
+    var fx = sx + face * 8, fl = look.flag, wave = (Math.floor(t * 5) & 1) && o.moving;
+    px(g, fx, fy - 25, 1, 7, '#c9ced6');
+    var fx0 = face > 0 ? fx + 1 : fx - 4;
+    if (fl.rows) rowSprite(g, fl.rows, fl.pal, fx0, fy - 25, false);
+    else px(g, fx0, fy - 25, 4, 3, o.team);
+    if (wave) px(g, face > 0 ? fx0 + 4 : fx0 - 1, fy - 24, 1, 1, fl.rows ? fl.pal[fl.rows[1].charAt(face > 0 ? 3 : 0)] : o.team);
+    // The pet, riding on the back of the roof.
+    var pet = look.pet;
+    if (pet.frames) {
+      var fr = pet.frames[Math.floor(t * (pet.fly ? 8 : 3)) % 2], pw = fr[0].length, ph = fr.length;
+      var pxx = sx - face * 4 - Math.floor(pw / 2), pyy = fy - 18 - ph;
+      if (pet.fly) pyy -= 4 + Math.round(Math.sin(t * 3) * 1.5);
+      else if (pet.hop && Math.floor(t * 2.5) % 3 === 0) pyy -= 1;
+      if (pet.id === 'wisp') for (var w = 0; w < 3; w++) px(g, pxx + 1 - face * (w + 2), pyy + 1 + Math.round(Math.sin(t * 6 + w) * 1), 1, 1, w ? '#7a5ab0' : '#c9a6ff');
+      rowSprite(g, fr, pet.pal, pxx, pyy, face < 0);
+    }
+  }
+  window.MinedRig = { draw: drawRig, trailBit: trailBit };
 
   function drawFx(g) {
     match.fx.forEach(function (q) { px(g, Math.round(q.x - camX), Math.round(q.y - camY), q.sz, q.sz, q.c); });
@@ -1538,7 +1593,11 @@
         src.push([l.x - camX, l.y - camY, l.r * fl, l.i * fl]);
       });
     });
-    match.players.forEach(function (p) { src.push([SHAFT_X[p.i] - camX + (p.i ? -2 : 2), cageY(p) - camY - 11, 44, 1.0]); });
+    match.players.forEach(function (p) {
+      src.push([SHAFT_X[p.i] - camX + (p.i ? -2 : 2), cageY(p) - camY - 11, 44, 1.0]);
+      var glow = p.look.pet.glow || p.look.cage.glow;    // a wisp or a crystal cage lights up the dark
+      if (glow) src.push([SHAFT_X[p.i] - camX + (p.i ? 4 : -4), cageY(p) - camY - 20, 26, 0.7]);
+    });
     world.foes.forEach(function (f) { if (f.type.glow && f.claimed < 0) src.push([-camX, f.y - camY - 4, 20, 0.6]); });
     if (mouse.seen) src.push([mouse.x, mouse.y, T.world.lantern * (0.97 + Math.sin(t * 11) * 0.03), 1.25]);
     for (var s = 0; s < src.length; s++) {
@@ -1775,6 +1834,12 @@
   }
 
   /* ================= 9. Results ================= */
+  // A little ore chip: a gem in the ore's colour and a number.
+  function oreChip(t, n) {
+    var R = T.rarity[t];
+    return '<span class="ore" title="' + R.name + '"><i style="background:' + R.color + '"></i>' + n + ' ' + R.name + '</span>';
+  }
+  window.MinedOreChip = oreChip;
   function finish() {
     if (!match || match.state === 'results') return;
     match.state = 'results';
@@ -1800,6 +1865,22 @@
       try { best = +localStorage.getItem(dailyKey()) || 0; if (me.score > best) localStorage.setItem(dailyKey(), me.score); } catch (e) { /* private mode */ }
       $('#winner').textContent += me.score > best ? '  New best today!' : '  Your best today: ' + best;
     }
+    // Your haul: one ore per answer, plus a few bonuses. Spend them in the Trading Post.
+    var haul = [0, 0, 0, 0, 0], extras = [];
+    a.log.forEach(function (l) { if (l.tier >= 0) haul[l.tier]++; });
+    if (!match.local && win === a) {
+      var bt = settings.difficulty === 'hard' ? 3 : settings.difficulty === 'normal' ? 2 : 1;
+      haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating the bot');
+    }
+    if (match.daily && Cos.profile.daily !== dailyKey()) {
+      Cos.profile.daily = dailyKey();
+      haul[3]++; extras.push('+1 Gold for today\'s Daily 7');
+    }
+    haul.forEach(function (n, t) { if (n) Cos.earn(t, n); });
+    Cos.save();
+    $('#haul').innerHTML = '<div class="haul-title">' + esc(a.name) + '\'s haul</div>' +
+      '<div class="wallet">' + haul.map(function (n, t) { return n ? oreChip(t, '+' + n) : ''; }).join('') + '</div>' +
+      (extras.length ? '<div class="haul-extra">' + extras.join(' · ') + '</div>' : '');
     $('#results').classList.remove('hidden');
   }
 })();

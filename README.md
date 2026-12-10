@@ -42,6 +42,18 @@ to their new depth. You also see a few rare answers you could have said.
 - **Your mouse is a lantern.** Move it around to light up the dark caves.
 - **A new map every match.** The depth gauge on the right shows both explorers.
 
+### The Trading Post (cosmetics)
+
+Every answer you give earns one ore of its rarity: Coal, Copper, Silver, Gold or Diamond.
+Beating the bot earns a bonus ore (Copper on Easy, Silver on Normal, Gold on Hard), and your
+first Daily 7 of the day earns a Gold. You start with a small stash.
+
+Spend ores in the **Trading Post** (from the menu or the results screen) on hats, faces,
+outfits, cages, pets, trails left behind as you ride down, and flags. Click an item to try
+it on in the live preview before you buy. The smelter turns 4 of an ore into 1 of the next,
+so even Diamond items are within reach. The bot dresses up at random. Your ores and items
+are saved in your browser on this device.
+
 ### Run it
 
 No install needed. Just open `index.html` in a browser.
@@ -60,6 +72,8 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/banks/` | Big answer lists from Wikidata, made by `tools/build_banks.py`. Don't edit by hand. |
 | `tools/build_banks.py` | Builds `js/banks/`: extra answers for the prompts above, plus new prompts like *Name a footballer who has played for Liverpool*. Run `python tools/build_banks.py`. |
 | `js/theme.js` | The mining theme: pixel size, drop distance and speed, darkness, lantern size, layers, minerals, creatures, colours. Copy it to make a new theme. |
+| `js/cosmetics.js` | The Trading Post catalogue (every item, its pixel sprite and price) and your saved ores. |
+| `js/shop.js` | The Trading Post screen: live preview, try-on, buying, smelter. |
 | `js/font.js` | The two bitmap fonts (3x5 and 5x7), drawn as rows of `#`. |
 | `js/pixel.js` | Draws pixel text with those fonts and makes sprites. |
 | `js/sfx.js` | Chiptune sound engine (Web Audio, no files) and the Sound on/off buttons. |

@@ -69,6 +69,8 @@
         </div>
 
         <button id="start" class="big">Start</button>
+        <button id="open-shop" class="big alt">Trading Post</button>
+        <div id="menu-wallet" class="wallet center"></div>
         <p class="press">Press Enter</p>
         <p class="hint" id="controls-hint"></p>
         <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
@@ -106,9 +108,40 @@
         <div class="results-card">
           <h2 id="winner">Winner!</h2>
           <div id="result-cols" class="result-cols"></div>
+          <div id="haul" class="haul"></div>
           <div class="row">
             <button id="again" class="big">Play again</button>
+            <button id="results-shop" class="big alt">Trading Post</button>
             <button id="to-menu" class="big alt">Menu</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRADING POST: spend your ores on cosmetics -->
+    <section id="shop" class="screen">
+      <div class="shop-card">
+        <div class="shop-head">
+          <h2>Trading Post</h2>
+          <div id="shop-wallet" class="wallet"></div>
+          <button id="shop-back" class="small">Back</button>
+        </div>
+        <div class="shop-body">
+          <div class="shop-left">
+            <canvas id="rig-preview" aria-label="Your miner"></canvas>
+            <div id="pick-name" class="pick-name"></div>
+            <div id="pick-desc" class="pick-desc"></div>
+            <button id="pick-buy" class="big hidden">Buy</button>
+            <div id="pick-note" class="pick-note"></div>
+            <div class="smelter">
+              <label>Smelter</label>
+              <div id="smelt"></div>
+            </div>
+          </div>
+          <div class="shop-right">
+            <div id="shop-tabs" class="tabs"></div>
+            <div id="shop-items" class="shop-items"></div>
+            <p class="hint left">Every answer you give earns one ore of its rarity. Beat the bot or finish the Daily 7 for bonus ore.</p>
           </div>
         </div>
       </div>
@@ -126,10 +159,12 @@
   <script src="js/prompts/science.js"></script>
   <script src="js/banks/index.js"></script>
   <script src="js/theme.js"></script>
+  <script src="js/cosmetics.js"></script>
   <script src="js/font.js"></script>
   <script src="js/pixel.js"></script>
   <script src="js/sfx.js"></script>
   <script src="js/title.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/shop.js"></script>
 </body>
 </html>
