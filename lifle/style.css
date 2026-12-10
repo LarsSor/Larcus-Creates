@@ -96,39 +96,80 @@ button, input { font: inherit; }
 /* ---------- Scenes ----------
    Each scene is a stack of SVG layers (scenes/*.js). Layers further back are
    blurred (depth of field) and move less when you move the mouse (parallax). */
-#scenes { position: fixed; inset: 0; z-index: 0; background: #000; transition: filter 4s ease; --px: 0; --py: 0; }
+#scenes { position: fixed; inset: 0; z-index: 0; background: #000; transition: filter 4s ease; }
 #scenes.dying { filter: blur(6px) saturate(.25) brightness(1.1) !important; }
 .scene { position: absolute; inset: 0; display: none; overflow: hidden; }
 .scene.active { display: block; }
 .scene .layer {
   position: absolute; inset: 0; will-change: transform;
-  transform: translate(calc(var(--px) * var(--d, 0) * -40px), calc(var(--py) * var(--d, 0) * -24px)) scale(1.05);
-  transition: transform .6s cubic-bezier(.2,.7,.3,1);
+  transform: scale(1.05); /* game.js moves each layer every frame for the parallax camera */
 }
 .scene svg { width: 100%; height: 100%; display: block; }
 .scene svg * { transform-box: view-box; }
 
-/* Shared scene animations (scenes add their own in their css) */
-@keyframes drift { from { transform: translateX(-90px); } to { transform: translateX(140px); } }
-@keyframes swing { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
-@keyframes hop { to { transform: translateY(-8px); } }
-@keyframes bob { to { transform: translateY(-16px); } }
-@keyframes flap { to { transform: scaleX(.35); } }
-@keyframes flutter { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(80px, -60px); } 50% { transform: translate(40px, -130px); } 75% { transform: translate(-50px, -70px); } }
-@keyframes twinkle { to { opacity: .2; } }
-@keyframes glow { to { opacity: .7; } }
+/* Shared scene animations (scenes add their own in their css).
+   Each keyframe sets its own easing, so motion follows real physics whatever
+   timing a scene asks for:
+     - sine   cubic-bezier(.37,0,.63,1): pendulums, floating, rocking, glowing
+     - rise   cubic-bezier(.3,.85,.6,1): slows down at the top of a jump; played
+       backwards (alternate) it speeds up on the way down, like gravity */
+@keyframes drift { from { transform: translateX(-90px); animation-timing-function: cubic-bezier(.37,0,.63,1); } to { transform: translateX(140px); } }
+@keyframes swing { from { transform: rotate(-22deg); animation-timing-function: cubic-bezier(.37,0,.63,1); } to { transform: rotate(22deg); } }
+@keyframes hop { from { transform: translateY(0); animation-timing-function: cubic-bezier(.3,.85,.6,1); } to { transform: translateY(-8px); } }
+@keyframes bob { from { transform: translateY(0); animation-timing-function: cubic-bezier(.37,0,.63,1); } to { transform: translateY(-16px); } }
+@keyframes flap { from { transform: scaleX(1); animation-timing-function: cubic-bezier(.37,0,.63,1); } to { transform: scaleX(.35); } }
+/* A butterfly's loop: 16 points on a smooth curve, played at an even speed,
+   so it glides instead of stopping at every corner. */
+@keyframes flutter {
+  0%, 100% { transform: translate(15px, 0); } 6.25% { transform: translate(43px, -7px); } 12.5% { transform: translate(64px, -17px); } 18.75% { transform: translate(79px, -37px); }
+  25% { transform: translate(85px, -60px); } 31.25% { transform: translate(80px, -88px); } 37.5% { transform: translate(64px, -110px); } 43.75% { transform: translate(42px, -128px); }
+  50% { transform: translate(15px, -130px); } 56.25% { transform: translate(-12px, -122px); } 62.5% { transform: translate(-34px, -110px); } 68.75% { transform: translate(-50px, -88px); }
+  75% { transform: translate(-55px, -65px); } 81.25% { transform: translate(-50px, -37px); } 87.5% { transform: translate(-34px, -20px); } 93.75% { transform: translate(-12px, -5px); }
+}
+@keyframes twinkle { from { opacity: 1; animation-timing-function: cubic-bezier(.37,0,.63,1); } to { opacity: .2; } }
+@keyframes glow { from { opacity: 1; animation-timing-function: cubic-bezier(.37,0,.63,1); } to { opacity: .7; } }
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes steam { 0% { opacity: 0; transform: translateY(10px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-50px); } }
-@keyframes notif { 0%, 55% { opacity: 0; transform: translateY(20px); } 62%, 90% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+/* Steam: rises quickly then slows, curling sideways as it fades. */
+@keyframes steam {
+  0% { opacity: 0; transform: translate(0, 10px); animation-timing-function: cubic-bezier(.2,.6,.4,1); }
+  30% { opacity: .7; transform: translate(-3px, -10px); animation-timing-function: cubic-bezier(.37,0,.63,1); }
+  65% { opacity: .45; transform: translate(4px, -32px); animation-timing-function: cubic-bezier(.37,0,.63,1); }
+  100% { opacity: 0; transform: translate(-2px, -54px); }
+}
+@keyframes notif { 0%, 55% { opacity: 0; transform: translateY(20px); animation-timing-function: cubic-bezier(.2,.9,.3,1.15); } 62%, 90% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; } 100% { opacity: 0; } }
 @keyframes flicker { 0%, 100% { opacity: 1; } 71% { opacity: .5; } 72% { opacity: 1; } 74% { opacity: .6; } 75% { opacity: 1; } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes rock { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+@keyframes rock { from { transform: rotate(-1.5deg); animation-timing-function: cubic-bezier(.37,0,.63,1); } to { transform: rotate(1.5deg); } }
 @keyframes birds { from { transform: translateX(-800px); } to { transform: translateX(1200px); } }
-/* People in every scene blink and breathe (see K.person in scenes/kit.js) */
-.k-blink { animation: kblink 4.7s infinite; }
-@keyframes kblink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.08); } }
-.k-breathe { transform-origin: 0 0; animation: kbreathe 3.6s ease-in-out infinite alternate; }
-@keyframes kbreathe { to { transform: scale(1.012, 1.022); } }
+/* People. Blinks snap shut (~70ms) and open more slowly (~140ms), like real eyelids. */
+.k-blink { animation: kblink 5s infinite; }
+@keyframes kblink {
+  0%, 92% { transform: scaleY(1); animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  93.4% { transform: scaleY(.06); animation-timing-function: cubic-bezier(0,.55,.45,1); }
+  96.2% { transform: scaleY(1); }
+}
+.k-blink2 { animation-name: kblink2; }
+@keyframes kblink2 {
+  0%, 87% { transform: scaleY(1); animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  88.4% { transform: scaleY(.06); animation-timing-function: cubic-bezier(0,.55,.45,1); }
+  90.6% { transform: scaleY(.9); animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  92% { transform: scaleY(.06); animation-timing-function: cubic-bezier(0,.55,.45,1); }
+  95% { transform: scaleY(1); }
+}
+/* Eyes glance to one side for a few seconds, then back. Glances are quick, like real eye movements. */
+.k-look { animation: klook 9s infinite; }
+@keyframes klook {
+  0%, 38% { transform: translateX(0); animation-timing-function: cubic-bezier(.3,0,.2,1); }
+  39.6%, 66% { transform: translateX(var(--lk, 1px)); animation-timing-function: cubic-bezier(.3,0,.2,1); }
+  67.6%, 100% { transform: translateX(0); }
+}
+/* Breathing: a slightly quicker breath in, a longer breath out, then a short rest. */
+.k-breathe { transform-origin: 0 0; animation: kbreathe 4s infinite; }
+@keyframes kbreathe {
+  0% { transform: scale(1); animation-timing-function: cubic-bezier(.37,0,.63,1); }
+  38% { transform: scale(1.012, 1.022); animation-timing-function: cubic-bezier(.37,0,.63,1); }
+  88%, 100% { transform: scale(1); }
+}
 
 /* ---------- A life stage ---------- */
 #stage {

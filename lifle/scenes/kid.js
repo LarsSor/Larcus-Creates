@@ -76,7 +76,7 @@
         @keyframes kpbounce { to { transform: translateY(-120px); } }
         .kp-ballshadow { transform-origin: 1480px 752px; animation: kpshadow 1.2s cubic-bezier(.3,0,.7,1) infinite alternate; }
         @keyframes kpshadow { to { transform: scale(.5); opacity: .05; } }
-        .kp-fly { animation: flutter 10s ease-in-out infinite; } .kp-wings { transform-origin: 701px 420px; animation: flap .16s linear infinite alternate; }`
+        .kp-fly { animation: flutter 10s linear infinite; } .kp-wings { transform-origin: 701px 420px; animation: flap .16s linear infinite alternate; }`
     });
   }
 

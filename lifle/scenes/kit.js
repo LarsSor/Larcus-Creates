@@ -188,9 +188,15 @@
       // face
       const ey = headY + hr * 0.05, ex = hr * 0.38;
       // Eyes blink now and then, each person on their own rhythm.
-      g += `<g class="k-blink" style="transform-origin:${hx}px ${ey}px;animation-delay:-${(((o.x * 7.31 + o.y * 3.7) % 47) / 10).toFixed(1)}s">`;
+      // Each person gets their own blink rhythm (3.6-6.4s), and about a third of
+      // people sometimes double-blink. Their eyes also glance left or right now and then.
+      const seed = Math.abs(o.x * 7.31 + o.y * 3.7);
+      const blinkCls = Math.floor(seed) % 3 === 0 ? 'k-blink k-blink2' : 'k-blink';
+      const blinkLen = (3.6 + (seed % 28) / 10).toFixed(1), lookDir = Math.floor(seed / 3) % 2 ? 1 : -1;
+      g += `<g class="${blinkCls}" style="transform-origin:${hx}px ${ey}px;animation-duration:${blinkLen}s;animation-delay:-${((seed % 47) / 10).toFixed(1)}s">`;
+      g += `<g class="k-look" style="--lk:${(lookDir * hr * 0.07).toFixed(2)}px;animation-delay:-${((seed * 1.7) % 9).toFixed(1)}s">`;
       g += `<ellipse cx="${hx - ex}" cy="${ey}" rx="${hr * 0.12}" ry="${hr * 0.16}" fill="#2a1a12"/><ellipse cx="${hx + ex}" cy="${ey}" rx="${hr * 0.12}" ry="${hr * 0.16}" fill="#2a1a12"/>`;
-      g += `<circle cx="${hx - ex + hr * 0.04}" cy="${ey - hr * 0.06}" r="${hr * 0.045}" fill="#fff"/><circle cx="${hx + ex + hr * 0.04}" cy="${ey - hr * 0.06}" r="${hr * 0.045}" fill="#fff"/></g>`;
+      g += `<circle cx="${hx - ex + hr * 0.04}" cy="${ey - hr * 0.06}" r="${hr * 0.045}" fill="#fff"/><circle cx="${hx + ex + hr * 0.04}" cy="${ey - hr * 0.06}" r="${hr * 0.045}" fill="#fff"/></g></g>`;
       g += `<path d="M${hx - ex - hr * 0.15} ${ey - hr * 0.32} l ${hr * 0.3} -${hr * 0.05} M${hx + ex - hr * 0.15} ${ey - hr * 0.37} l ${hr * 0.3} ${hr * 0.05}" stroke="${K.shade(hair, 0.8)}" stroke-width="${hr * 0.09}" stroke-linecap="round"/>`;
       g += `<path d="M${hx} ${ey + hr * 0.12} q ${hr * 0.08} ${hr * 0.18} ${-hr * 0.05} ${hr * 0.22}" stroke="${skinD}" stroke-width="${hr * 0.08}" fill="none" stroke-linecap="round"/>`;
       if (o.smile !== false) g += `<path d="M${hx - hr * 0.3} ${ey + hr * 0.48} q ${hr * 0.3} ${hr * 0.25} ${hr * 0.6} 0" stroke="#8a3b2e" stroke-width="${hr * 0.1}" fill="none" stroke-linecap="round"/>`;
@@ -204,7 +210,9 @@
     const s = o.h / 100;
     // Animated people get an outer group, so a CSS animation never replaces their position.
     // Everyone breathes: a tiny rise and fall from the feet up.
-    const br = `style="animation-delay:-${(((o.x * 3.17 + o.y) % 31) / 10).toFixed(1)}s"`;
+    // Each person breathes at their own pace (3.4-4.8s per breath).
+    const bseed = Math.abs(o.x * 3.17 + o.y);
+    const br = `style="animation-duration:${(3.4 + (bseed % 15) / 10).toFixed(1)}s;animation-delay:-${((bseed % 31) / 10).toFixed(1)}s"`;
     const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g class="k-breathe" ${br}>${g}</g></g>`;
     return o.cls ? `<g class="${o.cls}">${body}</g>` : body;
   };

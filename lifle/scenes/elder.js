@@ -145,7 +145,7 @@
         .eg-bee { animation: egbee 5s ease-in-out infinite; }
         @keyframes egbee { 0%,100% { transform: translate(0,0); } 25% { transform: translate(60px,-30px); } 50% { transform: translate(120px,10px); } 75% { transform: translate(40px,30px); } }
         .eg-wing { animation: flap .12s ease-in-out infinite alternate; }
-        .eg-fly { animation: flutter 9s ease-in-out infinite; }`
+        .eg-fly { animation: flutter 9s linear infinite; }`
     });
   }
 

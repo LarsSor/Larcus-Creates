@@ -304,11 +304,41 @@
     const said = sceneNow.scene.tick(sceneNow.div);
     if (said && $('#stage').classList.contains('active')) A.bingo(said);
   }, 2800);
-  // Parallax: the world shifts a little as you look around (mouse or finger).
+  // Parallax camera: the layers glide toward where you point (mouse or finger),
+  // easing in smoothly instead of jumping. When you stop moving (and on phones)
+  // the view drifts very slightly, like a camera held by a person. It all runs
+  // in one loop that redraws once per screen frame, so it never stutters.
+  const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cam = { tx: 0, ty: 0, x: 0, y: 0, last: 0, moved: -1e9 };
   window.addEventListener('pointermove', (e) => {
-    scenesEl.style.setProperty('--px', ((e.clientX / innerWidth) * 2 - 1).toFixed(3));
-    scenesEl.style.setProperty('--py', ((e.clientY / innerHeight) * 2 - 1).toFixed(3));
+    if (calmMotion) return; // "reduce motion" setting: keep the scene still
+    cam.tx = (e.clientX / innerWidth) * 2 - 1;
+    cam.ty = (e.clientY / innerHeight) * 2 - 1;
+    cam.moved = performance.now();
   }, { passive: true });
+  document.documentElement.addEventListener('mouseleave', () => { cam.tx = 0; cam.ty = 0; }); // pointer left the window: settle back to the middle
+  function cameraFrame(now) {
+    const dt = Math.min(64, now - (cam.last || now));
+    cam.last = now;
+    // Hand-held sway: two slow, out-of-step waves per direction, faded in after 1.5s of stillness.
+    const still = calmMotion ? 0 : Math.min(1, Math.max(0, (now - cam.moved - 1500) / 2500));
+    const t = now / 1000;
+    const swayX = (Math.sin(t * 0.23) + 0.5 * Math.sin(t * 0.61 + 1.3)) * 0.16 * still;
+    const swayY = (Math.sin(t * 0.31 + 0.7) + 0.5 * Math.sin(t * 0.53)) * 0.12 * still;
+    // Ease toward the target: covers about 63% of the distance every 0.3s, whatever the frame rate.
+    const k = 1 - Math.exp(-dt / 300);
+    cam.x += (cam.tx + swayX - cam.x) * k;
+    cam.y += (cam.ty + swayY - cam.y) * k;
+    if (sceneNow) {
+      sceneNow.div.querySelectorAll('.layer').forEach((ly) => {
+        const d = Number(ly.style.getPropertyValue('--d')) || 0;
+        const tf = `translate3d(${(-cam.x * d * 40).toFixed(2)}px, ${(-cam.y * d * 24).toFixed(2)}px, 0) scale(1.05)`;
+        if (ly.style.transform !== tf) ly.style.transform = tf; // only touch the page when something moved
+      });
+    }
+    requestAnimationFrame(cameraFrame);
+  }
+  requestAnimationFrame(cameraFrame);
 
   // Pull the whole view in or out of focus (blur in px, brightness).
   function focusView(blur, bright, ms) {
