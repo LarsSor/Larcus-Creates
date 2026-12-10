@@ -20,6 +20,7 @@
         <h1 id="title" class="sr-only">MINED</h1>
         <canvas id="logo" aria-hidden="true"></canvas>
         <p id="tagline" class="tagline"></p>
+        <div id="account" class="account"></div>
         <div class="ranked-box">
           <div id="menu-rank" class="rank-card"></div>
           <div class="ranked-go">
@@ -83,6 +84,7 @@
         <p class="hint" id="controls-hint"></p>
         <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
         <button class="small music-toggle" title="Music on/off">Music: on</button>
+        <p class="legal"><a href="privacy.html" target="_blank">Privacy</a></p>
       </div>
     </section>
 
@@ -163,6 +165,9 @@
       </div>
     </section>
 
+    <!-- Sign in / pick a name (js/cloud.js) -->
+    <div id="acct-modal" class="acct-modal hidden"><div class="acct-box"><div class="acct-body"></div></div></div>
+
   </div>
 
   <!-- Plain scripts (no build step) so the game runs by just opening this file. -->
@@ -184,5 +189,8 @@
   <script src="js/title.js"></script>
   <script src="js/game.js"></script>
   <script src="js/shop.js"></script>
+  <!-- Accounts and cloud saves. If this can't load (offline), you just play as a guest. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/cloud.js"></script>
 </body>
 </html>

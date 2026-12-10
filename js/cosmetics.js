@@ -213,11 +213,48 @@ window.Cosmetics = (function () {
       profile.owned = saved.owned || {};
       profile.daily = saved.daily || '';
       if (saved.ranked) profile.ranked = saved.ranked;   // your rank (js/ranked.js)
+      profile.owner = saved.owner || null;               // the account it belongs to (js/cloud.js), or null for a guest
+      profile.savedAt = saved.savedAt || 0;
       for (var c in DEFAULT) if (saved.equip && BY[c + ':' + saved.equip[c]]) profile.equip[c] = saved.equip[c];
     }
   } catch (e) { /* no storage: play with a fresh stash */ }
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch (e) { /* private mode */ } }
+  // Saving writes to this device, then tells anyone listening (js/cloud.js copies it to your account).
+  var listeners = [];
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch (e) { /* private mode */ } }
+  function save() {
+    profile.savedAt = Date.now();
+    store();
+    listeners.forEach(function (f) { f(profile); });
+  }
+  function onSave(f) { listeners.push(f); }
+  // A copy of everything worth keeping, for the cloud.
+  function snapshot() {
+    return JSON.parse(JSON.stringify({ ores: profile.ores, owned: profile.owned, equip: profile.equip,
+      daily: profile.daily, ranked: profile.ranked || null, savedAt: profile.savedAt || 0 }));
+  }
+  // Take on a saved profile (from your account, or a fresh guest one). Changes the profile in place,
+  // so every screen holding it sees the new values.
+  function adopt(d, owner) {
+    d = d || {};
+    var f = fresh();
+    profile.ores = (d.ores || f.ores).slice(0, 5).map(function (n) { return Math.max(0, n | 0); });
+    while (profile.ores.length < 5) profile.ores.push(0);
+    profile.owned = d.owned || {};
+    profile.daily = d.daily || '';
+    if (d.ranked) profile.ranked = d.ranked; else delete profile.ranked;
+    profile.equip = JSON.parse(JSON.stringify(DEFAULT));
+    for (var c in DEFAULT) if (d.equip && BY[c + ':' + d.equip[c]]) profile.equip[c] = d.equip[c];
+    profile.savedAt = d.savedAt || 0;
+    profile.owner = owner || null;
+    store();
+  }
+  // Has a guest played enough here to be worth carrying into an account?
+  function hasProgress() {
+    var f = fresh();
+    return JSON.stringify(profile.ores) !== JSON.stringify(f.ores) || Object.keys(profile.owned).length > 0 ||
+      !!(profile.ranked && profile.ranked.games);
+  }
   function item(cat, id) { return BY[cat + ':' + id]; }
   function owns(it) { return !it.price || !!profile.owned[it.cat + ':' + it.id]; }
   function canAfford(it) { return !it.price || profile.ores[it.price[0]] >= it.price[1]; }
@@ -279,6 +316,7 @@ window.Cosmetics = (function () {
   return {
     CATS: CATS, ITEMS: ITEMS, SMELT: SMELT, profile: profile,
     item: item, owns: owns, canAfford: canAfford, buy: buy, equip: equip, smelt: smelt, earn: earn, save: save,
+    onSave: onSave, snapshot: snapshot, adopt: adopt, hasProgress: hasProgress, START_ORES: START_ORES,
     lookOf: lookOf, myLook: myLook, defaultLook: defaultLook, randomLook: randomLook,
     worth: worth, rarity: rarity, progress: progress
   };

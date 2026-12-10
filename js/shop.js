@@ -140,6 +140,7 @@
   $('#results-shop').addEventListener('click', function () { open('results'); });
   $('#shop-back').addEventListener('click', function () { Game.show('menu'); });
   document.addEventListener('mined:screen', function (e) { if (e.detail === 'menu') refreshWallets(); });
+  document.addEventListener('mined:profile', refreshWallets);   // signed in or out (js/cloud.js)
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('#shop').classList.contains('active')) Game.show('menu'); });
   refreshWallets();
 

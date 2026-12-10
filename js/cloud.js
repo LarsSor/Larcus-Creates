@@ -1,0 +1,211 @@
+/*
+  MINED - accounts and cloud saves (Supabase).
+
+  Without signing in you play as a guest, and your progress is saved on this
+  device only, as before. Sign in with your email (we send you a link, no
+  password) and your ores, items, title and rank are saved to your account,
+  so they follow you to any computer or phone.
+
+  The first time you sign in, whatever you earned as a guest on this device is
+  carried into your account. Signing out leaves this device as a fresh guest.
+
+  The database keeps one row per player (table "profiles": id, name, data),
+  and its security rules only let you read and change your own row. The key
+  below is the public one: it's meant to sit in website code.
+*/
+(function () {
+  var URL = 'https://hvqaqavqedzlbpyzdenb.supabase.co';
+  var KEY = 'sb_publishable_gX572LIxtxmxJiJic5C1kw_kdSAyyv3';
+  var Cos = window.Cosmetics, Chip = window.Sfx || { blip: function () {}, good: function () {}, bad: function () {} };
+  function $(s) { return document.querySelector(s); }
+  var bar = $('#account');
+  if (!Cos || !bar) return;
+
+  var sb = null;
+  try { sb = window.supabase && window.supabase.createClient(URL, KEY); } catch (e) { sb = null; }
+
+  var user = null, name = '', status = 'guest', busy = false;
+
+  // ---- The account bar on the menu ----
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var STATUS = { saving: 'Saving…', saved: 'Saved to your account', offline: 'Offline: saved on this device, will sync later', error: 'Couldn\'t reach the server' };
+  function render() {
+    if (!sb) { bar.innerHTML = '<span class="acct-note">Playing as guest · cloud saves unavailable right now</span>'; return; }
+    if (!user) {
+      bar.innerHTML = '<span class="acct-note">Playing as guest · progress saved on this device only</span>' +
+        '<button class="small" id="acct-signin">Sign in to save</button>';
+    } else {
+      bar.innerHTML = '<span class="acct-name">' + esc(name || 'Miner') + '</span>' +
+        '<span class="acct-note ' + status + '">' + (STATUS[status] || '') + '</span>' +
+        '<button class="small link" id="acct-rename">Change name</button>' +
+        '<button class="small link" id="acct-signout">Sign out</button>';
+    }
+    var n1 = $('#name1');
+    if (n1) {
+      n1.readOnly = !!user;
+      n1.title = user ? 'Your account name. Change it with "Change name" above.' : '';
+      if (user && name) n1.value = name;
+    }
+  }
+  bar.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    Chip.blip();
+    if (b.id === 'acct-signin') openModal('signin');
+    else if (b.id === 'acct-rename') openModal('name');
+    else if (b.id === 'acct-signout') signOut();
+  });
+
+  // ---- Pop-up boxes: sign in, pick a name ----
+  var modal = $('#acct-modal');
+  function openModal(kind) {
+    var body = modal.querySelector('.acct-body');
+    if (kind === 'signin') {
+      body.innerHTML = '<h3>Save your progress</h3>' +
+        '<p>Enter your email and we\'ll send you a sign-in link. No password needed.</p>' +
+        '<input id="acct-email" class="field" type="email" autocomplete="email" placeholder="you@example.com">' +
+        '<div class="acct-msg"></div>' +
+        '<div class="row"><button class="big" id="acct-send">Send link</button><button class="big alt" id="acct-close">Not now</button></div>' +
+        '<p class="hint">Your email is only used to sign you in. <a href="privacy.html" target="_blank">Privacy</a></p>';
+      setTimeout(function () { $('#acct-email').focus(); }, 30);
+    } else {
+      body.innerHTML = '<h3>' + (name ? 'Change your name' : 'Pick a miner name') + '</h3>' +
+        '<p>This is what rivals see in matches. 2 to 14 letters, numbers, spaces, _ or -.</p>' +
+        '<input id="acct-newname" class="field" maxlength="14" value="' + esc(name || ($('#name1') && $('#name1').value !== 'Player 1' ? $('#name1').value : '')) + '">' +
+        '<div class="acct-msg"></div>' +
+        '<div class="row"><button class="big" id="acct-savename">Save</button>' + (name ? '<button class="big alt" id="acct-close">Cancel</button>' : '') + '</div>';
+      setTimeout(function () { var f = $('#acct-newname'); f.focus(); f.select(); }, 30);
+    }
+    modal.dataset.kind = kind;
+    modal.classList.remove('hidden');
+  }
+  function closeModal() { modal.classList.add('hidden'); }
+  function msg(t, bad) { var m = modal.querySelector('.acct-msg'); m.textContent = t; m.classList.toggle('bad', !!bad); }
+  modal.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || busy) return;
+    if (b.id === 'acct-close') { Chip.blip(); closeModal(); }
+    else if (b.id === 'acct-send') sendLink();
+    else if (b.id === 'acct-savename') saveName();
+  });
+  modal.addEventListener('keydown', function (e) {
+    e.stopPropagation();   // keep Enter from starting a match behind the box
+    if (e.key === 'Enter') { if (modal.dataset.kind === 'signin') sendLink(); else saveName(); }
+    if (e.key === 'Escape' && (modal.dataset.kind === 'signin' || name)) closeModal();
+  });
+
+  function sendLink() {
+    var email = $('#acct-email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { Chip.bad(); msg('That doesn\'t look like an email address.', true); return; }
+    busy = true; msg('Sending…');
+    sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.href.split('#')[0] } }).then(function (r) {
+      busy = false;
+      if (r.error) { Chip.bad(); msg(/rate|seconds/i.test(r.error.message) ? 'Too many tries. Wait a minute and try again.' : r.error.message, true); return; }
+      Chip.good();
+      modal.querySelector('.acct-body').innerHTML = '<h3>Check your inbox</h3>' +
+        '<p>We sent a sign-in link to <b>' + esc(email) + '</b>. Open it on this device and you\'re in.</p>' +
+        '<p class="hint">Nothing there? Check spam, or try again in a minute.</p>' +
+        '<div class="row"><button class="big alt" id="acct-close">OK</button></div>';
+    });
+  }
+
+  // Names: short, plain, and nothing rude.
+  var RUDE = ['fuck', 'shit', 'cunt', 'bitch', 'nigg', 'fag', 'retard', 'whore', 'slut', 'rape', 'nazi', 'hitler', 'penis', 'vagina', 'cock', 'dick', 'pussy', 'porn', 'sex', 'kys'];
+  function nameProblem(n) {
+    if (!/^[A-Za-z0-9 _-]{2,14}$/.test(n)) return 'Use 2 to 14 letters, numbers, spaces, _ or -.';
+    var flat = n.toLowerCase().replace(/[^a-z]/g, '').replace(/0/g, 'o');
+    var leet = n.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/[^a-z]/g, '');
+    for (var i = 0; i < RUDE.length; i++) if (flat.indexOf(RUDE[i]) >= 0 || leet.indexOf(RUDE[i]) >= 0) return 'Please pick a different name.';
+    if (/^player ?\d*$/i.test(n)) return 'Pick something of your own!';
+    return '';
+  }
+  function saveName() {
+    var n = $('#acct-newname').value.trim().replace(/\s+/g, ' ');
+    var bad = nameProblem(n);
+    if (bad) { Chip.bad(); msg(bad, true); return; }
+    busy = true; msg('Saving…');
+    sb.from('profiles').update({ name: n }).eq('id', user.id).then(function (r) {
+      busy = false;
+      if (r.error) {
+        Chip.bad();
+        msg(r.error.code === '23505' ? 'That name is taken. Try another.' : 'Couldn\'t save the name. Try again.', true);
+        return;
+      }
+      name = n; Chip.good(); closeModal(); render();
+    });
+  }
+
+  // ---- Keeping your progress in step with your account ----
+  var timer = 0;
+  function push() {
+    if (!user) return;
+    clearTimeout(timer);
+    status = 'saving'; render();
+    timer = setTimeout(function () {
+      sb.from('profiles').update({ data: Cos.snapshot(), updated_at: new Date().toISOString() }).eq('id', user.id).then(function (r) {
+        status = r.error ? 'offline' : 'saved'; render();
+      });
+    }, 1200);
+  }
+  Cos.onSave(function () { if (user) push(); });
+  window.addEventListener('online', function () { if (user && status === 'offline') push(); });
+
+  // Merge what a guest earned here into an account: ores add up, items join the collection.
+  function merge(acct, guest) {
+    var d = JSON.parse(JSON.stringify(acct || {}));
+    d.ores = [0, 1, 2, 3, 4].map(function (t) { return ((d.ores || [])[t] || 0) + ((guest.ores || [])[t] || 0); });
+    d.owned = d.owned || {};
+    for (var k in guest.owned) d.owned[k] = true;
+    if (!d.ranked && guest.ranked) d.ranked = guest.ranked;
+    d.equip = d.equip || guest.equip;
+    return d;
+  }
+
+  function link(u) {
+    if (user && user.id === u.id) return;
+    user = u; status = 'saving'; render();
+    sb.from('profiles').select('name, data').eq('id', u.id).maybeSingle().then(function (r) {
+      if (r.error) { status = 'offline'; render(); return; }
+      var local = Cos.snapshot(), mine = Cos.profile.owner === u.id, guest = !Cos.profile.owner;
+      var row = r.data, data;
+      if (!row) {
+        // A brand-new account: it starts with whatever you earned as a guest here.
+        data = guest ? local : null;
+        Cos.adopt(data, u.id);
+        sb.from('profiles').insert({ id: u.id, data: Cos.snapshot() }).then(function (ins) {
+          status = ins.error ? 'offline' : 'saved'; render();
+          if (!ins.error) openModal('name');
+        });
+        return;
+      }
+      name = row.name || '';
+      var acct = row.data || {};
+      if (mine) data = (local.savedAt || 0) > (acct.savedAt || 0) ? local : acct;   // newest wins (offline play)
+      else if (guest && Cos.hasProgress()) data = merge(acct, local);
+      else data = acct;
+      Cos.adopt(data, u.id);
+      document.dispatchEvent(new CustomEvent('mined:profile'));
+      if (data !== acct) push(); else { status = 'saved'; render(); }
+      if (!name) openModal('name');
+    });
+  }
+
+  function signOut() {
+    sb.auth.signOut().then(function () {
+      user = null; name = ''; status = 'guest';
+      Cos.adopt(null, null);                      // this device goes back to a fresh guest
+      var n1 = $('#name1'); if (n1) n1.value = 'Player 1';
+      document.dispatchEvent(new CustomEvent('mined:profile'));
+      render();
+    });
+  }
+
+  if (sb) sb.auth.onAuthStateChange(function (ev, session) {
+    // Supabase calls back inside its own lock: do the work just after.
+    setTimeout(function () {
+      if (session && session.user) link(session.user);
+      else if (user) { user = null; name = ''; status = 'guest'; render(); }
+    }, 0);
+  });
+  render();
+
+  window.MinedCloud = { user: function () { return user; }, name: function () { return name; } };
+})();

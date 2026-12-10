@@ -119,6 +119,22 @@ Sunforged cages that pulse with rising motes, a Phoenix and a Crystal Dragon, an
 ghostfire, lightning and starfield trails. Pick an item you can't afford yet and a bar shows how
 far along you are, counting the lower ores you could smelt up.
 
+### Accounts and cloud saves
+
+You can play straight away as a guest: progress is saved in your browser, on that device.
+Press **Sign in to save** on the menu, enter your email, and click the link we send (no
+password). Your ores, items, title and rank are then saved to your account and follow you
+to any device. The first time you sign in, what you earned as a guest on that device is
+added to your account. You pick a miner name (2 to 14 characters, unique, nothing rude),
+which rivals see in matches.
+
+This runs on [Supabase](https://supabase.com): sign-in by email link, plus a database with
+one row per player (`profiles`: id, name, data). Its security rules only let a player read
+and change their own row. The setup script is [supabase/setup.sql](supabase/setup.sql).
+The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
+keys and the database password never go in this repo. If Supabase can't be reached, the
+game still works as a guest. What we store is explained in [privacy.html](privacy.html).
+
 ### Run it
 
 No install needed. Just open `index.html` in a browser.
@@ -140,6 +156,9 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/cosmetics.js` | The Trading Post catalogue (every item, its pixel sprite and price) and your saved ores. |
 | `js/ranked.js` | Ranked: rating maths, rank names, placement, rank-up rewards, and who you play. |
 | `js/shop.js` | The Trading Post screen: live preview, try-on, buying, smelter. |
+| `js/cloud.js` | Accounts and cloud saves: email sign-in, the miner name, syncing your progress with Supabase. |
+| `supabase/setup.sql` | Creates the players table and its security rules in Supabase (run once). |
+| `privacy.html` | What we store about signed-in players, and why. |
 | `js/font.js` | The two bitmap fonts (3x5 and 5x7), drawn as rows of `#`. |
 | `js/pixel.js` | Draws pixel text with those fonts and makes sprites. |
 | `js/sfx.js` | Chiptune sound engine (Web Audio, no files) and the Sound on/off buttons. |

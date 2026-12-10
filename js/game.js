@@ -167,6 +167,7 @@
         '<div class="rc-sub">' + st.rating + ' rating · ' + st.wins + 'W ' + st.losses + 'L' + (st.ties ? ' ' + st.ties + 'T' : '') + '</div>';
   }
   document.addEventListener('mined:screen', function (e) { if (e.detail === 'menu') renderRank(); });
+  document.addEventListener('mined:profile', renderRank);   // signed in or out (js/cloud.js)
   renderRank();
   // The Trading Post (js/shop.js) opens from the menu and the results.
   window.MinedGame = { show: show, leave: function () { match = null; } };
