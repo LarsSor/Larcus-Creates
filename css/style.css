@@ -346,7 +346,17 @@ button { cursor: pointer; }
 .delta.down { color: #ff6a6a; font-weight: 600; }
 .casual-title { margin: 14px 0 2px; padding-top: 10px; border-top: 2px solid #2a1c12; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; opacity: .6; text-align: center; }
 /* Matchmaking, before the countdown */
-.ai-note { font-size: 11px !important; opacity: .5; }
+/* The little (i) by Online 1v1 and Ranked: hover or tap it for the note about practice miners */
+.info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+  margin-left: 4px; border-radius: 50%; border: 1px solid currentColor; font: 600 10px/1 Fredoka, sans-serif;
+  text-transform: none; letter-spacing: 0; color: #8a6a48; cursor: help; vertical-align: middle; z-index: 30; }
+.info:hover, .info:focus { color: #ffd23f; outline: none; }
+.info .tip { display: none; position: absolute; top: calc(100% + 8px); left: -8px; z-index: 20;   /* opens downward: the menu scrolls, so it can't poke out above */
+  width: 220px; padding: 8px 10px; background: #120c08; color: #f4ead8; box-shadow: 0 0 0 2px #6b4a2b;
+  font: 400 13px/1.35 Fredoka, sans-serif; text-align: center; white-space: normal; pointer-events: none; }
+.info:hover .tip, .info:focus .tip { display: block; }
+.ranked-go .info .tip { left: auto; right: -8px; }
+.ranked-go { position: relative; z-index: 30; }   /* its hint is faded, which would trap the tip underneath what follows */
 .mm { text-align: center; padding: 22px 34px; background: rgba(20,12,8,.92); border: 3px solid #3a2a1c; min-width: 320px; }
 .mm .mm-title { font-size: 26px; color: #f4ead8; }
 .mm .mm-sub { margin-top: 8px; font-size: 15px; opacity: .8; }

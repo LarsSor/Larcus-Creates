@@ -137,7 +137,7 @@
     $('#opt-topic').classList.toggle('hidden', settings.match.indexOf('daily') === 0);
     $('#controls-hint').textContent = local
       ? 'Take turns typing one answer per prompt (no peeking!). Your mouse is a lantern.'
-      : 'Play a rival at your level. Type answers and press Enter; your mouse is a lantern. When few players are online, you\'ll face AI miners.';
+      : 'Play a rival at your level. Type answers and press Enter; your mouse is a lantern.';
   }
   refreshMenu();
   $('#start').addEventListener('click', startMatch);

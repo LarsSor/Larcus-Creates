@@ -67,7 +67,7 @@ two miners in the middle.
 - **Topics:** mixed, or one of Food & Drink, Animals & Nature, Places, Pop Culture, Sport,
   Everyday Stuff, Science & History.
 - **Opponents:** **Online 1v1** (a rival matched to your level; when few players are online
-  that's an AI miner, and the menu says so) or a friend on the same screen (you take turns;
+  you're matched with a practice miner so you never wait, as the little ⓘ by the button says) or a friend on the same screen (you take turns;
   Player 1's answer stays hidden until Player 2 has answered).
 - **Typing is forgiving:** case, accents, plurals, "the", "&" and small typos are all fine,
   and many answers have aliases (e.g. "sausage dog" counts as dachshund).
