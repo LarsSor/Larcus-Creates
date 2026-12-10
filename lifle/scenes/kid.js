@@ -52,7 +52,7 @@
       <g><rect x="120" y="610" width="170" height="12" rx="4" fill="#9c6b3f"/><rect x="120" y="582" width="170" height="10" rx="4" fill="#9c6b3f"/><rect x="130" y="620" width="8" height="40" fill="#5a3b24"/><rect x="272" y="620" width="8" height="40" fill="#5a3b24"/>
         ${P({ x: 200, y: 660, h: 150, sit: true, hairStyle: 'long', hair: '#6b3a1f', top: '#b85c8a', bottom: '#2f3a55' })}</g>
       <!-- kid running across -->
-      <g class="kp-runner"><g class="kp-hop">${P({ x: 0, y: 0, h: 120, age: 'kid', hairStyle: 'curly', hair: '#1a1a1a', skin: '#8d5a3b', top: '#ffd23f', bottom: '#4a5a8a' })}</g></g>
+      <g class="kp-runner">${P({ x: 0, y: 0, h: 120, age: 'kid', walk: 'run', hairStyle: 'curly', hair: '#1a1a1a', skin: '#8d5a3b', top: '#ffd23f', bottom: '#4a5a8a' })}</g>
       <g class="kp-ball"><ellipse cx="1480" cy="752" rx="34" ry="7" fill="#000" opacity=".15" class="kp-ballshadow"/><g class="kp-ballb"><circle cx="1480" cy="716" r="34" fill="#ff4d4d"/><path d="M1446 716 Q 1480 696 1514 716" stroke="#fff" stroke-width="7" fill="none"/><circle cx="1468" cy="702" r="8" fill="#fff" opacity=".5"/></g></g>
     `, K.lin('kp-grass', [[0, '#7fd65a'], [1, '#3f9a36']]));
 
@@ -68,14 +68,33 @@
       css: `
         .kp-c1 { animation: drift 46s ease-in-out infinite alternate; } .kp-c2 { animation: drift 60s ease-in-out infinite alternate-reverse; }
         .kp-swing { animation: swing 2.4s ease-in-out infinite alternate; } .kp-swing.s2 { animation-duration: 3.2s; animation-delay: -1.1s; }
-        .kp-slider { animation: kpslide 5s ease-in infinite; }
-        @keyframes kpslide { 0%,20% { transform: translate(470px,330px) rotate(0deg); opacity: 1; } 55% { transform: translate(610px,520px) rotate(14deg); } 70% { transform: translate(790px,640px) rotate(6deg); opacity: 1; } 85%,100% { transform: translate(840px,650px); opacity: 0; } }
-        .kp-runner { animation: kprun 9s linear infinite; } .kp-hop { animation: hop .32s ease-in-out infinite alternate; }
+        .kp-slider { animation: kpslide 5s infinite; }
+        /* Sit at the top, speed up down the slope, slow down along the flat end, hop off. */
+        @keyframes kpslide {
+          0%, 20% { transform: translate(470px,330px) rotate(0deg); opacity: 1; animation-timing-function: cubic-bezier(.5,0,.9,.6); }
+          55% { transform: translate(610px,520px) rotate(14deg); animation-timing-function: linear; }
+          63% { transform: translate(720px,612px) rotate(9deg); animation-timing-function: cubic-bezier(.1,.6,.4,1); }
+          74% { transform: translate(800px,644px) rotate(3deg); opacity: 1; animation-timing-function: cubic-bezier(.3,.8,.5,1); }
+          80% { transform: translate(822px,628px) rotate(0deg); animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+          86%, 100% { transform: translate(840px,650px); opacity: 0; }
+        }
+        .kp-runner { animation: kprun 9s linear infinite; }
         @keyframes kprun { from { transform: translate(-120px, 760px); } to { transform: translate(1720px, 740px); } }
-        .kp-ballb { animation: kpbounce 1.2s cubic-bezier(.3,0,.7,1) infinite alternate; }
-        @keyframes kpbounce { to { transform: translateY(-120px); } }
-        .kp-ballshadow { transform-origin: 1480px 752px; animation: kpshadow 1.2s cubic-bezier(.3,0,.7,1) infinite alternate; }
-        @keyframes kpshadow { to { transform: scale(.5); opacity: .05; } }
+        /* A real bounce: slows to a stop at the top, falls faster and faster, and squashes
+           flat for a moment when it hits the ground. The shadow shrinks as the ball rises. */
+        .kp-ballb { transform-origin: 1480px 750px; animation: kpbounce 1.1s infinite; }
+        @keyframes kpbounce {
+          0% { transform: translateY(0) scale(1.18, .8); animation-timing-function: cubic-bezier(.2,.6,.4,1); }
+          6% { transform: translateY(-18px) scale(.94, 1.08); animation-timing-function: cubic-bezier(.33,.66,.66,1); }
+          50% { transform: translateY(-120px) scale(1, 1); animation-timing-function: cubic-bezier(.33,0,.66,.33); }
+          94% { transform: translateY(-14px) scale(.95, 1.06); animation-timing-function: linear; }
+          100% { transform: translateY(0) scale(1.18, .8); }
+        }
+        .kp-ballshadow { transform-origin: 1480px 752px; animation: kpshadow 1.1s infinite; }
+        @keyframes kpshadow {
+          0%, 100% { transform: scale(1.1); opacity: .2; animation-timing-function: cubic-bezier(.33,.66,.66,1); }
+          50% { transform: scale(.5); opacity: .06; animation-timing-function: cubic-bezier(.33,0,.66,.33); }
+        }
         .kp-fly { animation: flutter 10s linear infinite; } .kp-wings { transform-origin: 701px 420px; animation: flap .16s linear infinite alternate; }`
     });
   }
@@ -128,7 +147,9 @@
       <rect x="290" y="440" width="20" height="80" fill="#e8e0d0"/><path d="M240 450 L 270 380 L 330 380 L 360 450 Z" fill="#ffe7a8"/><path d="M240 450 L 270 380 L 285 380 L 262 450 Z" fill="#ffd27a"/>
       <!-- toy train on its track -->
       <ellipse cx="760" cy="780" rx="230" ry="58" fill="none" stroke="#7a6a5a" stroke-width="14"/><ellipse cx="760" cy="780" rx="230" ry="58" fill="none" stroke="#b8a48a" stroke-width="4" stroke-dasharray="6 10"/>
-      <g class="kb-train"><g transform="translate(-40 -36)"><rect x="0" y="10" width="60" height="30" rx="4" fill="#e84a4a"/><rect x="40" y="-6" width="22" height="22" fill="#e84a4a"/><rect x="6" y="0" width="12" height="12" fill="#333"/><circle cx="12" cy="42" r="7" fill="#333"/><circle cx="48" cy="42" r="7" fill="#333"/><rect x="-30" y="16" width="26" height="22" rx="3" fill="#4a90e2"/><circle cx="-22" cy="40" r="6" fill="#333"/></g></g>
+      <g class="kb-train"><g class="kb-chug"><g transform="translate(-40 -36)"><rect x="12" y="-8" width="9" height="18" rx="2" fill="#333"/><rect x="9" y="-12" width="15" height="6" rx="2" fill="#444"/>
+        <g fill="#fff">${[0, 1, 2].map((k) => `<circle class="kb-puff" cx="16" cy="-16" r="7" style="animation-delay:-${(k * 0.6).toFixed(1)}s"/>`).join('')}</g>
+        <rect x="0" y="10" width="60" height="30" rx="4" fill="#e84a4a"/><rect x="40" y="-6" width="22" height="22" fill="#e84a4a"/><rect x="6" y="0" width="12" height="12" fill="#333"/><circle cx="12" cy="42" r="7" fill="#333"/><circle cx="48" cy="42" r="7" fill="#333"/><rect x="-30" y="16" width="26" height="22" rx="3" fill="#4a90e2"/><circle cx="-22" cy="40" r="6" fill="#333"/></g></g></g>
       <!-- blocks -->
       <g transform="translate(470 760)"><rect x="0" y="-50" width="50" height="50" fill="#ff7a5a"/><text x="25" y="-14" text-anchor="middle" font-family="Arial Black" font-size="32" fill="#fff">A</text><rect x="56" y="-50" width="50" height="50" fill="#4ab0ff"/><text x="81" y="-14" text-anchor="middle" font-family="Arial Black" font-size="32" fill="#fff">B</text><rect x="28" y="-102" width="50" height="50" fill="#ffd23f"/><text x="53" y="-66" text-anchor="middle" font-family="Arial Black" font-size="32" fill="#fff">C</text></g>
     `, K.rad('kb-glow', [[0, '#ffd98a', 0.55], [1, '#ffd98a', 0]]) + K.lin('kb-quilt', [[0, '#fff'], [1, '#e8e0f0']]));
@@ -138,6 +159,26 @@
       <g transform="translate(70 860) rotate(-12)"><rect x="0" y="-120" width="120" height="120" rx="8" fill="#5ac98a"/><text x="60" y="-36" text-anchor="middle" font-family="Arial Black" font-size="80" fill="#fff">7</text></g>
       <g transform="translate(1480 900)"><circle cx="0" cy="-40" r="90" fill="#ff8fc8"/><circle cx="-30" cy="-70" r="20" fill="#fff" opacity=".4"/></g>
     `);
+    // The toy train follows its oval track: 72 points worked out from the oval itself,
+    // so it curves smoothly, turns to follow the track, looks narrower as it heads
+    // round each bend, and gets bigger at the front of the oval (closer to you).
+    function trainPath() {
+      const cx = 760, cy = 780, a = 230, b = 58, n = 72;
+      let k = '';
+      for (let i = 0; i <= n; i++) {
+        const t = (i / n) * Math.PI * 2;           // starts at the right end, moving towards you
+        const x = cx + a * Math.cos(t), y = cy + b * Math.sin(t);
+        const dx = -a * Math.sin(t), dy = b * Math.cos(t), len = Math.hypot(dx, dy);
+        const faceRight = dx >= 0 ? 1 : -1;
+        const side = Math.max(0.45, Math.abs(dx) / len);   // foreshortened at the bends
+        const near = 0.82 + 0.18 * Math.sin(t);            // perspective: bigger at the front
+        // Lean gently with the curve; at the bends it turns towards you, so it narrows instead of tipping up.
+        const lean = (Math.atan2(dy * faceRight, dx * faceRight) * 180) / Math.PI;
+        const tilt = Math.max(-16, Math.min(16, lean * side * side));
+        k += `${((i / n) * 100).toFixed(2)}% { transform: translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${tilt.toFixed(1)}deg) scale(${(faceRight * side * near).toFixed(3)}, ${near.toFixed(3)}); } `;
+      }
+      return `@keyframes kbtrain { ${k}}`;
+    }
     K.add('kid', {
       id: 'bedroom', name: 'Your bedroom', sound: 'musicbox', focus: 820,
       layers: [{ svg: bg, depth: 0.15, blur: 1.5 }, { svg: mid, depth: 0.45 }, { svg: fg, depth: 1, blur: 6 }],
@@ -146,8 +187,12 @@
         .kb-mobile { animation: mobile 7s ease-in-out infinite alternate; }
         @keyframes mobile { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
         .kb-glow { animation: glow 3s ease-in-out infinite alternate; }
-        .kb-train { animation: kbtrain 8s linear infinite; }
-        @keyframes kbtrain { 0% { transform: translate(990px,780px) scale(.8); } 25% { transform: translate(760px,838px) scale(1); } 50% { transform: translate(530px,780px) scale(-.8,.8); } 75% { transform: translate(760px,722px) scale(-.65,.65); } 100% { transform: translate(990px,780px) scale(.8); } }`
+        .kb-train { animation: kbtrain 10s linear infinite; }
+        ${trainPath()}
+        .kb-chug { animation: kbchug .26s cubic-bezier(.37,0,.63,1) infinite alternate; }
+        @keyframes kbchug { from { transform: translateY(0) rotate(0deg); } to { transform: translateY(-1.5px) rotate(-.8deg); } }
+        .kb-puff { opacity: 0; animation: kbpuff 1.8s cubic-bezier(.2,.6,.4,1) infinite; transform-origin: 16px -16px; }
+        @keyframes kbpuff { 0% { opacity: .85; transform: translate(0, 0) scale(.4); } 100% { opacity: 0; transform: translate(-26px, -46px) scale(2.2); } }`
     });
   }
 
@@ -200,8 +245,10 @@
         .kq-bal { animation: bob 3s ease-in-out infinite alternate; }
         .kq-flame { animation: flicker2 .25s ease-in-out infinite alternate; }
         @keyframes flicker2 { from { transform: scale(1, 1) skewX(-4deg); } to { transform: scale(.85, 1.15) skewX(5deg); } }
-        .kq-conf { animation: kqfall linear infinite; }
-        @keyframes kqfall { from { transform: translateY(-40px) rotate(0deg); } to { transform: translateY(960px) rotate(720deg); } }
+        /* Confetti: each piece spins around its own middle, drifts side to side and tumbles
+           (the narrowing is it turning edge-on), like real paper falling. */
+        .kq-conf { transform-box: fill-box; transform-origin: center; animation: kqfall linear infinite; }
+        @keyframes kqfall { 0% { transform: translate(0.0px, -40px) rotate(0deg) scaleX(1.00); } 5% { transform: translate(10.0px, 10px) rotate(27deg) scaleX(0.59); } 10% { transform: translate(17.8px, 60px) rotate(54deg) scaleX(-0.31); } 15% { transform: translate(21.7px, 110px) rotate(81deg) scaleX(-0.95); } 20% { transform: translate(20.9px, 160px) rotate(108deg) scaleX(-0.81); } 25% { transform: translate(15.6px, 210px) rotate(135deg) scaleX(-0.12); } 30% { transform: translate(6.8px, 260px) rotate(162deg) scaleX(0.81); } 35% { transform: translate(-3.4px, 310px) rotate(189deg) scaleX(0.95); } 40% { transform: translate(-12.9px, 360px) rotate(216deg) scaleX(0.31); } 45% { transform: translate(-19.6px, 410px) rotate(243deg) scaleX(-0.59); } 50% { transform: translate(-22.0px, 460px) rotate(270deg) scaleX(-1.00); } 55% { transform: translate(-19.6px, 510px) rotate(297deg) scaleX(-0.59); } 60% { transform: translate(-12.9px, 560px) rotate(324deg) scaleX(0.31); } 65% { transform: translate(-3.4px, 610px) rotate(351deg) scaleX(0.95); } 70% { transform: translate(6.8px, 660px) rotate(378deg) scaleX(0.81); } 75% { transform: translate(15.6px, 710px) rotate(405deg) scaleX(0.12); } 80% { transform: translate(20.9px, 760px) rotate(432deg) scaleX(-0.81); } 85% { transform: translate(21.7px, 810px) rotate(459deg) scaleX(-0.95); } 90% { transform: translate(17.8px, 860px) rotate(486deg) scaleX(-0.31); } 95% { transform: translate(10.0px, 910px) rotate(513deg) scaleX(0.59); } 100% { transform: translate(0.0px, 960px) rotate(540deg) scaleX(1.00); } }
         .kq-cheer { animation: hop .45s ease-in-out infinite alternate; } .kq-cheer.d2 { animation-delay: -.2s; }
         .kq-blower { transform-origin: 40px -180px; animation: blower 1.6s ease-in-out infinite; }
         @keyframes blower { 0%, 60%, 100% { transform: scaleX(.2); } 70%, 90% { transform: scaleX(1); } }`

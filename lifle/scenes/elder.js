@@ -142,8 +142,9 @@
         .eg-bird { animation: egpeck 3s ease-in-out infinite; }
         @keyframes egpeck { 0%, 70%, 100% { transform: translateY(0); } 78%, 90% { transform: translateY(10px); } }
         .eg-tail { animation: swing 3.5s ease-in-out infinite alternate; }
-        .eg-bee { animation: egbee 5s ease-in-out infinite; }
-        @keyframes egbee { 0%,100% { transform: translate(0,0); } 25% { transform: translate(60px,-30px); } 50% { transform: translate(120px,10px); } 75% { transform: translate(40px,30px); } }
+        /* Bees loop lazily between the flowers on a smooth, wobbly path. */
+        .eg-bee { animation: egbee 7s linear infinite; }
+        @keyframes egbee { 0.00% { transform: translate(60.0px, 7.0px); } 4.17% { transform: translate(85.4px, -9.2px); } 8.33% { transform: translate(104.0px, -25.1px); } 12.50% { transform: translate(112.3px, -26.9px); } 16.67% { transform: translate(112.0px, -15.6px); } 20.83% { transform: translate(108.1px, -4.2px); } 25.00% { transform: translate(106.0px, -0.0px); } 29.17% { transform: translate(108.1px, 4.2px); } 33.33% { transform: translate(112.0px, 15.6px); } 37.50% { transform: translate(112.3px, 26.9px); } 41.67% { transform: translate(104.0px, 25.1px); } 45.83% { transform: translate(85.4px, 9.2px); } 50.00% { transform: translate(60.0px, -7.0px); } 54.17% { transform: translate(34.6px, -12.8px); } 58.33% { transform: translate(16.0px, -13.0px); } 62.50% { transform: translate(7.7px, -17.1px); } 66.67% { transform: translate(8.0px, -22.6px); } 70.83% { transform: translate(11.9px, -17.8px); } 75.00% { transform: translate(14.0px, -0.0px); } 79.17% { transform: translate(11.9px, 17.8px); } 83.33% { transform: translate(8.0px, 22.6px); } 87.50% { transform: translate(7.7px, 17.1px); } 91.67% { transform: translate(16.0px, 13.0px); } 95.83% { transform: translate(34.6px, 12.8px); } 100.00% { transform: translate(60.0px, 7.0px); } }
         .eg-wing { animation: flap .12s ease-in-out infinite alternate; }
         .eg-fly { animation: flutter 9s linear infinite; }`
     });

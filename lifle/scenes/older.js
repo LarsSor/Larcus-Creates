@@ -210,15 +210,16 @@
       <line x1="800" y1="380" x2="800" y2="620" stroke="#f4f4f0" stroke-width="5"/><ellipse cx="800" cy="490" rx="90" ry="34" fill="none" stroke="#f4f4f0" stroke-width="5"/>
       ${[[110, 180], [1420, 1490]].map(([a, b]) => `<g><rect x="${a - 4}" y="330" width="8" height="70" fill="#fff"/><rect x="${b - 4}" y="330" width="8" height="70" fill="#fff"/><rect x="${a - 4}" y="326" width="${b - a + 8}" height="8" fill="#fff"/><rect x="${a}" y="334" width="${b - a}" height="60" fill="url(#os-net)"/></g>`).join('')}
       <!-- kids chasing the ball in a big bunch, like they always do -->
-      <g class="os-pack">
-        ${T(9, (i) => P({ x: 700 + (i % 5) * 34 + r() * 20, y: 470 + Math.floor(i / 5) * 40 + r() * 10, h: 70, age: 'kid', top: i % 2 ? '#e8402a' : '#2a6ad8', bottom: '#f4f4f4', hair: ['#2a1a10', '#8a5a2a', '#e8c06a', '#1a1a1a'][i % 4], skin: ['#f1c7a5', '#c68a5e', '#8a5a3a', '#e8b48a'][i % 4], hairStyle: ['short', 'pony', 'curly', 'short'][i % 4], cls: 'th-step' }))}
-        <g class="os-ball"><circle cx="790" cy="512" r="9" fill="#fff" stroke="#222" stroke-width="2"/><path d="M786 508 l 4 -3 l 4 3 l -1 5 l -6 0 Z" fill="#222"/></g>
-      </g>
+      <!-- Every kid follows the ball on the same path, but each reacts a bit later
+           (animation-delay) and wanders on their own, so the bunch stretches and squeezes. -->
+      ${T(9, (i) => `<g class="os-chase" style="animation-delay:-${(0.1 + i * 0.12 + r() * 0.25).toFixed(2)}s"><g class="os-wander" style="animation-duration:${(1.8 + r() * 1.6).toFixed(1)}s;animation-delay:-${(r() * 3).toFixed(1)}s">${P({ x: 700 + (i % 5) * 34 + r() * 20, y: 470 + Math.floor(i / 5) * 40 + r() * 10, h: 70, age: 'kid', walk: 'run', top: i % 2 ? '#e8402a' : '#2a6ad8', bottom: '#f4f4f4', hair: ['#2a1a10', '#8a5a2a', '#e8c06a', '#1a1a1a'][i % 4], skin: ['#f1c7a5', '#c68a5e', '#8a5a3a', '#e8b48a'][i % 4], hairStyle: ['short', 'pony', 'curly', 'short'][i % 4] })}</g></g>`)}
+      <!-- the ball is always a moment ahead of the kids, getting jabbed about and spinning -->
+      <g class="os-chase" style="animation-delay:-1.45s"><g class="os-ball"><ellipse cx="790" cy="521" rx="9" ry="2.5" fill="#000" opacity=".25" class="os-ballshadow"/><g class="os-balltop"><circle cx="790" cy="512" r="9" fill="#fff" stroke="#222" stroke-width="2"/><g class="os-spin"><path d="M786 508 l 4 -3 l 4 3 l -1 5 l -6 0 Z" fill="#222"/></g></g></g></g>
       <!-- the goalkeeper, picking daisies -->
       ${P({ x: 160, y: 430, h: 72, age: 'kid', top: '#ffd23f', bottom: '#2a2a2a', hairStyle: 'pony', hair: '#8a4a2a' })}
       ${T(5, (i) => `<circle cx="${140 + i * 10}" cy="${436 + (i % 2) * 4}" r="3" fill="#fff"/>`)}
       <!-- the referee -->
-      ${P({ x: 980, y: 440, h: 92, top: '#1a1a1a', bottom: '#1a1a1a', hairStyle: 'bald', hair: '#5a4a3a', smile: false })}
+      <g class="os-ref">${P({ x: 980, y: 440, h: 92, top: '#1a1a1a', bottom: '#1a1a1a', hairStyle: 'bald', hair: '#5a4a3a', smile: false, walk: 'walk' })}</g>
     `, K.lin('os-sky', [[0, '#7cc4ff'], [1, '#dff1ff']]) + `<pattern id="os-net" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0 L8 8 M8 0 L0 8" stroke="#fff" stroke-width="1" opacity=".6"/></pattern>`);
     const parents = [
       { x: 130, top: '#c84a6a', hairStyle: 'long', hair: '#3a2a1a', glasses: true },
@@ -249,12 +250,37 @@
       layers: [{ svg: bg, depth: 0.12, blur: 1 }, { svg: mid, depth: 0.38 }, { svg: fg, depth: 0.85, blur: 2 }],
       css: `
         .os-cloud { animation: drift 60s linear infinite alternate; } .os-cloud.c2 { animation-duration: 80s; }
-        .os-pack { animation: ospack 9s ease-in-out infinite; }
-        @keyframes ospack { 0%, 100% { transform: translateX(-260px); } 50% { transform: translateX(300px); } }
-        .os-ball { animation: osball .9s ease-in-out infinite alternate; }
-        @keyframes osball { from { transform: translate(-30px, 0); } to { transform: translate(30px, -6px); } }
-        .th-step { animation: hop .3s ease-in-out infinite alternate; }
-        .os-cheer { animation: hop .5s ease-in-out infinite alternate; } .os-cheer.c2 { animation-delay: -.25s; }
+        /* The play swings up and down the pitch on a curving path, slowing as it turns. */
+        .os-chase { animation: oschase 10s cubic-bezier(.45,0,.55,1) infinite; }
+        @keyframes oschase { 0%, 100% { transform: translate(-240px, 0); } 22% { transform: translate(-30px, 14px); } 50% { transform: translate(290px, -6px); } 74% { transform: translate(70px, -16px); } }
+        .os-wander { animation: oswander 2.4s cubic-bezier(.37,0,.63,1) infinite alternate; }
+        @keyframes oswander { from { transform: translate(-9px, 3px); } to { transform: translate(10px, -4px); } }
+        /* The ball: quick jabs that roll out and slow down, with a little hop. */
+        .os-ball { animation: osball 2.6s infinite; }
+        @keyframes osball {
+          0% { transform: translate(0, 0); animation-timing-function: cubic-bezier(.15,.75,.35,1); }
+          16% { transform: translate(30px, 0); animation-timing-function: cubic-bezier(.4,0,.6,1); }
+          30% { transform: translate(22px, 0); animation-timing-function: cubic-bezier(.15,.75,.35,1); }
+          46% { transform: translate(-24px, 0); animation-timing-function: cubic-bezier(.4,0,.6,1); }
+          62% { transform: translate(-16px, 0); animation-timing-function: cubic-bezier(.15,.75,.35,1); }
+          80% { transform: translate(12px, 0); animation-timing-function: cubic-bezier(.4,0,.6,1); }
+          100% { transform: translate(0, 0); }
+        }
+        .os-balltop { animation: oshop 1.3s infinite; }
+        @keyframes oshop { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(.2,.7,.4,1); } 8% { transform: translateY(-7px); animation-timing-function: cubic-bezier(.5,0,.8,.4); } 16%, 100% { transform: translateY(0); } }
+        .os-spin { transform-origin: 790px 512px; animation: spin .7s linear infinite; }
+        /* The referee jogs along after the play, a little behind it. */
+        .os-ref { animation: osref 10s cubic-bezier(.45,0,.55,1) infinite; animation-delay: .6s; }
+        @keyframes osref { 0%, 100% { transform: translateX(-140px); } 50% { transform: translateX(80px); } }
+        /* Parents jump up and cheer now and then, not nonstop. */
+        .os-cheer { animation: oscheer 5s infinite; } .os-cheer.c2 { animation-delay: -2.2s; animation-duration: 6s; }
+        @keyframes oscheer {
+          0%, 52%, 100% { transform: translateY(0); }
+          56% { transform: translateY(-12px); animation-timing-function: cubic-bezier(.5,0,.8,.4); }
+          60% { transform: translateY(0); animation-timing-function: cubic-bezier(.2,.7,.4,1); }
+          64% { transform: translateY(-9px); animation-timing-function: cubic-bezier(.5,0,.8,.4); }
+          68% { transform: translateY(0); }
+        }
         .os-wag { animation: oswag .3s ease-in-out infinite alternate; }
         @keyframes oswag { from { transform: rotate(-20deg); } to { transform: rotate(20deg); } }
         .ak-steam { animation: steam 3s ease-in-out infinite; }`

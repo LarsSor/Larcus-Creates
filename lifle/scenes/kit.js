@@ -116,7 +116,7 @@
 
   /* ---------- People ----------
      A cartoon person, feet at (x, y), `h` pixels tall.
-     o.age: 'kid' | 'teen' | 'adult' | 'elder'   o.view: 'front' | 'back'   o.sit: true for sitting
+     o.age: 'kid' | 'teen' | 'adult' | 'elder'   o.view: 'front' | 'back'   o.sit: true for sitting   o.walk: 'walk' | 'run'
      colours: skin, hair, top, bottom, shoes. o.hairStyle: 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'pony' | 'cap'
      o.glasses, o.hat (party hat colour), o.smile (default true), o.armsUp, o.cls (CSS class), o.flip */
   K.person = function (o) {
@@ -137,6 +137,9 @@
     // Every person moves on their own timing: this number picks their rhythms.
     const pseed = Math.abs(o.x * 1.37 + o.y * 2.11 + (o.h || 0));
     const per = (min, spread, mul = 1) => (min + ((pseed * mul) % (spread * 10)) / 10).toFixed(1); // a duration in [min, min+spread)
+    // o.walk: 'walk' or 'run' gives a stride cycle (legs, arm swing, body bob). Not for sitting people.
+    const gait = !sit && (o.walk === 'run' || o.walk === 'walk') ? o.walk : null;
+    const gaitLen = gait === 'run' ? Number(per(0.46, 0.12, 1.7)) : Number(per(0.95, 0.2, 1.7)); // seconds per full stride
     let g = '';
     // shadow
     g += `<ellipse cx="0" cy="0" rx="${P.sw + 8}" ry="3.5" fill="#000" opacity=".2"/>`;
@@ -152,10 +155,12 @@
       g += `<rect x="${-P.hipw}" y="${legTop + 26}" width="${P.hipw - 1}" height="${-legTop - 30}" rx="4" fill="${bottomD}"/><rect x="1" y="${legTop + 26}" width="${P.hipw - 1}" height="${-legTop - 30}" rx="4" fill="${bottom}"/>`;
       g += '<g transform="translate(0 16)">';
     } else {
-      g += `<rect x="${-P.hipw}" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottom}"${ol(bottom)}/>`;
-      g += `<rect x="1" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottomD}"${ol(bottom)}/>`;
+      // Each leg (with its shoe) is its own group pivoting at the hip, so walkers can stride.
+      const legCls = (k) => (gait ? `class="k-leg${k ? ' k-leg-b' : ''}" style="transform-origin:${k ? P.hipw / 2 : -P.hipw / 2}px ${legTop}px;animation-duration:${gaitLen}s;animation-name:${gait === 'run' ? 'krunleg' : 'kwalkleg'};animation-delay:-${k ? (gaitLen / 2).toFixed(2) : 0}s"` : '');
+      g += `<g ${legCls(0)}><rect x="${-P.hipw}" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottom}"${ol(bottom)}/><ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/></g>`;
+      g += `<g ${legCls(1)}><rect x="1" y="${legTop}" width="${P.hipw - 1}" height="${-legTop - 4}" rx="4" fill="${bottomD}"${ol(bottom)}/><ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/></g>`;
     }
-    g += `<ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/><ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/>`;
+    if (sit) g += `<ellipse cx="${-P.hipw / 2 - 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${shoes}"/><ellipse cx="${P.hipw / 2 + 1}" cy="-3" rx="${P.hipw / 2 + 2.5}" ry="3.6" fill="${K.shade(shoes, 0.8)}"/>`;
     // torso (elders lean a little)
     const lean = age === 'elder' ? 3 : 0;
     g += `<path d="M${-P.sw + lean} ${P.sy} Q ${lean} ${P.sy - 4} ${P.sw + lean} ${P.sy} L ${P.hipw + 1} ${legTop + 3} Q 0 ${legTop + 6} ${-P.hipw - 1} ${legTop + 3} Z" fill="${top}"${ol(top)}/>`;
@@ -170,9 +175,11 @@
     } else {
       // Resting arms drift a little from the shoulder, each on its own beat.
       const armDur = per(4.2, 3, 1.3);
-      g += `<g class="k-arm" style="transform-origin:${-P.sw - 1.5 + lean}px ${P.sy + 2}px;animation-duration:${armDur}s;animation-delay:-${per(0, 4, 2.1)}s">`;
+      // Walkers swing their arms instead, each arm opposite to the leg on its side.
+      const swing = (k) => `animation-name:${gait === 'run' ? 'krunarm' : 'kwalkarm'};animation-duration:${gaitLen}s;animation-timing-function:cubic-bezier(.37,0,.63,1);animation-direction:normal;animation-delay:-${k ? 0 : (gaitLen / 2).toFixed(2)}s`;
+      g += `<g class="k-arm" style="transform-origin:${-P.sw - 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(0) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 2.1)}s`}">`;
       g += `<rect x="${-P.sw - 5 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${top}"${ol(top)}/><circle cx="${-P.sw - 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skin}"/></g>`;
-      g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;animation-duration:${armDur}s;animation-delay:-${per(0, 4, 3.7)}s">`;
+      g += `<g class="k-arm k-arm-r" style="transform-origin:${P.sw + 1.5 + lean}px ${P.sy + 2}px;${gait ? swing(1) : `animation-duration:${armDur}s;animation-delay:-${per(0, 4, 3.7)}s`}">`;
       g += `<rect x="${P.sw - 2 + lean}" y="${P.sy + 1}" width="7" height="${armLen}" rx="3.5" fill="${topD}"${ol(top)}/><circle cx="${P.sw + 1.5 + lean}" cy="${P.sy + armLen + 1}" r="4" fill="${skinD}"/></g>`;
     }
     // neck + head
@@ -229,7 +236,10 @@
     const bseed = Math.abs(o.x * 3.17 + o.y);
     const br = `style="animation-duration:${(3.4 + (bseed % 15) / 10).toFixed(1)}s;animation-delay:-${((bseed % 31) / 10).toFixed(1)}s"`;
     // Standing people shift their weight from foot to foot; sitting people barely move.
-    const sway = `class="k-sway${sit ? ' k-sway-sit' : ''}" style="animation-duration:${per(6.5, 4, 1.1)}s;animation-delay:-${per(0, 9, 3.3)}s"`;
+    // Walkers instead bob up and down twice per stride (once per footstep).
+    const sway = gait
+      ? `class="k-bob" style="animation-name:${gait === 'run' ? 'krunbob' : 'kwalkbob'};animation-duration:${(gaitLen / 2).toFixed(2)}s"`
+      : `class="k-sway${sit ? ' k-sway-sit' : ''}" style="animation-duration:${per(6.5, 4, 1.1)}s;animation-delay:-${per(0, 9, 3.3)}s"`;
     const body = `<g transform="translate(${o.x} ${o.y}) scale(${o.flip ? -s : s} ${s})"><g ${sway}><g class="k-breathe" ${br}>${g}</g></g></g>`;
     return o.cls ? `<g class="${o.cls}">${body}</g>` : body;
   };

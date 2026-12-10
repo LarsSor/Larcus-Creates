@@ -207,6 +207,17 @@ button, input { font: inherit; }
 }
 .k-sway-sit { animation-name: ksway-sit; }
 @keyframes ksway-sit { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(.7deg); } 70% { transform: rotate(-.6deg); } }
+/* Walking and running (people drawn with walk: 'walk' or 'run').
+   Legs swing from the hip, arms swing opposite to the legs, and the body
+   rises over each step and dips as the foot lands. */
+.k-leg { animation: kwalkleg 1s infinite cubic-bezier(.37,0,.63,1); }
+@keyframes kwalkleg { 0%, 100% { transform: rotate(16deg); } 50% { transform: rotate(-16deg); } }
+@keyframes krunleg { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-34deg); } }
+@keyframes kwalkarm { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+@keyframes krunarm { 0%, 100% { transform: rotate(-36deg); } 50% { transform: rotate(32deg); } }
+.k-bob { transform-origin: 0 0; animation: kwalkbob .5s infinite; }
+@keyframes kwalkbob { 0%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(.3,.6,.5,1); } 50% { transform: translateY(-2.5px); animation-timing-function: cubic-bezier(.5,0,.7,.4); } }
+@keyframes krunbob { 0%, 100% { transform: translateY(0) scaleY(.97); animation-timing-function: cubic-bezier(.2,.7,.4,1); } 45% { transform: translateY(-6px) scaleY(1.02); animation-timing-function: cubic-bezier(.6,0,.8,.3); } }
 /* Breathing: a slightly quicker breath in, a longer breath out, then a short rest. */
 .k-breathe { transform-origin: 0 0; animation: kbreathe 4s infinite; }
 @keyframes kbreathe {

@@ -104,7 +104,7 @@
       <g><rect x="0" y="60" width="430" height="480" fill="url(#yc-street)"/>
         <rect x="0" y="420" width="430" height="120" fill="#9aa0a8"/><rect x="0" y="410" width="430" height="10" fill="#c9cdd2"/>
         ${T(4, (i) => `<rect x="${i * 120 - 20}" y="${140 - (i % 2) * 40}" width="100" height="${280 + (i % 2) * 40}" fill="${['#c98a6a', '#a8b8c8', '#d8b88a', '#8aa898'][i]}"/>` + T(6, (k) => `<rect x="${i * 120 - 6 + (k % 2) * 42}" y="${(170 - (i % 2) * 40) + Math.floor(k / 2) * 70}" width="28" height="40" fill="#f4f0e6" opacity=".8"/>`))}
-        ${[0, 1, 2].map((i) => `<g class="yc-walk w${i}">${P({ x: 0, y: 470, h: 120, hairStyle: ['long', 'cap', 'bun'][i], top: ['#e85a5a', '#3a6aa8', '#e8b04a'][i], hair: ['#2a1a10', '#4a2a1a', '#8a5a2a'][i], capColor: '#2a2a2a', cls: 'th-step' })}</g>`).join('')}
+        ${[0, 1, 2].map((i) => `<g class="yc-walk w${i}">${P({ x: 0, y: 470, h: 120, hairStyle: ['long', 'cap', 'bun'][i], top: ['#e85a5a', '#3a6aa8', '#e8b04a'][i], hair: ['#2a1a10', '#4a2a1a', '#8a5a2a'][i], capColor: '#2a2a2a', walk: 'walk' })}</g>`).join('')}
         <rect x="0" y="60" width="430" height="480" fill="#fff" opacity=".12"/>
         <rect x="430" y="40" width="24" height="520" fill="#4a3426"/><rect x="0" y="40" width="454" height="22" fill="#4a3426"/><rect x="0" y="290" width="430" height="10" fill="#4a3426"/>
         <text x="215" y="270" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="44" fill="#fff" opacity=".8" transform="scale(-1 1) translate(-430 0)">Bean There</text></g>
@@ -160,7 +160,6 @@
       css: `
         .yc-walk { animation: ycwalk 14s linear infinite; } .yc-walk.w1 { animation-duration: 18s; animation-delay: -7s; } .yc-walk.w2 { animation-duration: 16s; animation-delay: -12s; animation-direction: reverse; }
         @keyframes ycwalk { from { transform: translateX(-80px); } to { transform: translateX(520px); } }
-        .th-step { animation: hop .4s ease-in-out infinite alternate; }
         .yc-barista { animation: ycbar 6s ease-in-out infinite; }
         @keyframes ycbar { 0%, 100% { transform: translateX(0); } 40%, 60% { transform: translateX(150px); } }
         .yc-pend { animation: ycpend 6s ease-in-out infinite alternate; }
@@ -251,8 +250,9 @@
         .yf-flag { animation: yfflag 1.4s ease-in-out infinite alternate; }
         @keyframes yfflag { from { transform: skewY(-6deg) scaleX(.94); } to { transform: skewY(5deg) scaleX(1.04); } }
         .yf-smoke { animation: drift 22s ease-in-out infinite alternate; }
-        .yf-conf { animation: yfconf 6s linear infinite; }
-        @keyframes yfconf { 0% { transform: translate(0, 0) rotate(0); } 100% { transform: translate(60px, 940px) rotate(720deg); } }
+        /* Confetti spins around its own middle, drifts with the breeze and tumbles as it falls. */
+        .yf-conf { transform-box: fill-box; transform-origin: center; animation: yfconf 6s linear infinite; }
+        @keyframes yfconf { 0% { transform: translate(0.0px, -40px) rotate(0deg) scaleX(1.00); } 5% { transform: translate(13.0px, 10px) rotate(27deg) scaleX(0.59); } 10% { transform: translate(23.8px, 60px) rotate(54deg) scaleX(-0.31); } 15% { transform: translate(30.7px, 110px) rotate(81deg) scaleX(-0.95); } 20% { transform: translate(32.9px, 160px) rotate(108deg) scaleX(-0.81); } 25% { transform: translate(30.6px, 210px) rotate(135deg) scaleX(-0.12); } 30% { transform: translate(24.8px, 260px) rotate(162deg) scaleX(0.81); } 35% { transform: translate(17.6px, 310px) rotate(189deg) scaleX(0.95); } 40% { transform: translate(11.1px, 360px) rotate(216deg) scaleX(0.31); } 45% { transform: translate(7.4px, 410px) rotate(243deg) scaleX(-0.59); } 50% { transform: translate(8.0px, 460px) rotate(270deg) scaleX(-1.00); } 55% { transform: translate(13.4px, 510px) rotate(297deg) scaleX(-0.59); } 60% { transform: translate(23.1px, 560px) rotate(324deg) scaleX(0.31); } 65% { transform: translate(35.6px, 610px) rotate(351deg) scaleX(0.95); } 70% { transform: translate(48.8px, 660px) rotate(378deg) scaleX(0.81); } 75% { transform: translate(60.6px, 710px) rotate(405deg) scaleX(0.12); } 80% { transform: translate(68.9px, 760px) rotate(432deg) scaleX(-0.81); } 85% { transform: translate(72.7px, 810px) rotate(459deg) scaleX(-0.95); } 90% { transform: translate(71.8px, 860px) rotate(486deg) scaleX(-0.31); } 95% { transform: translate(67.0px, 910px) rotate(513deg) scaleX(0.59); } 100% { transform: translate(60.0px, 960px) rotate(540deg) scaleX(1.00); } }
         .yf-film { animation: yffilm 3s ease-in-out infinite alternate; }
         @keyframes yffilm { from { transform: translate(1180px, 900px) rotate(-2deg); } to { transform: translate(1170px, 890px) rotate(2deg); } }
         .ac-ind { animation: blink .8s steps(1) infinite; }`
