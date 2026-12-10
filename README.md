@@ -9,10 +9,25 @@ through ten layers: topsoil, fossil beds full of giant bones, a glowworm grotto,
 giant glowing mushrooms, frozen ice caves, a crystal geode, a buried lost city, magma veins,
 a dragon's hoard of gold, and finally a starfall abyss.
 
-**How a round works.** A prompt appears, like *Name a flavour of ice cream*. Type one
-answer and press Enter. The rarer your answer, the more points it scores and the further
-your cage drops. Your score is simply the points added up (a Daily 7 is out of 700), so
-it's easy to compare with friends:
+**How a round works: dig deeper.** A prompt appears, like *Name a flavour of ice cream*.
+Your miner steps out of the cage and digs a tunnel into the shaft wall. Veins of every
+rarity wait in the rock along its path, glinting: Coal close by, then Copper, Silver, Gold,
+and Diamond furthest in. Each answer digs straight through to the vein of its rarity, so a
+rarer answer literally takes you further. Then you choose:
+
+- **Dig deeper:** your next answer must be **rarer** than the one you've banked.
+- **Cash out** (the button, or Enter on an empty box): carry your vein back to the cage.
+
+If a dig isn't rarer, isn't in the mine, repeats an answer, or hits an answer your opponent
+already dug ("mined out"), the tunnel **caves in** and you lose what you banked. Only your
+deepest answer counts, so leading with a common answer on purpose gains you nothing: say
+your best answer first, then decide whether to risk it. The further in you are, the
+creakier it gets: timber frames, lanterns, cracks, falling dust and pebbles. A cave-in
+brings the roof down from the far end back to the shaft while your miner runs for it. Diamond is as deep as it goes, so you cash
+out automatically. Before your first vein, an answer that isn't in the mine costs nothing:
+just try again ("Did you mean...?" helps with typos at any time).
+
+Your cashed-out answer scores points and drops your cage:
 
 | Tier | Example (ice cream) | Points | Drop |
 | --- | --- | --- | --- |
@@ -22,14 +37,16 @@ it's easy to compare with friends:
 | Gold | matcha | 75 | 85 m |
 | Diamond | lavender honey | 100 | 115 m |
 
+Your score is the points added up (a Daily 7 is out of 700). You have 30 seconds per prompt
+for all your digs; when time runs out you cash out whatever you've banked. Then each
+answer's rarity bursts out over its cage, you see both tunnels' paths (e.g. *Vanilla →
+Pistachio → ~~Mint~~ Cave-in*), the miners pull their levers and the cages ease down. Your
+old tunnels stay in the shaft walls on the way down.
+
+Prefer the original? **Rules: Classic** gives one answer per prompt, no pushing your luck.
+
 The prompt sits at the top of the screen and the answer box at the bottom, with the
 two miners in the middle.
-
-You have 30 seconds. An answer that isn't in the mine doesn't count against you: just try
-another. If it's a near miss you get "Did you mean...?" and Enter digs the suggestion. Only
-running out of time scores 0 and ends your streak. After both players answer, each answer's rarity bursts out over its cage (rarer
-answers get bigger, shinier bursts), the miners pull their levers and the cages ease down
-to their new depth. You also see a few rare answers you could have said.
 
 - **Match length:** Daily 7 (the same 7 prompts for everyone today), or 8, 12 or 20 prompts.
 - **Topics:** mixed, or one of Food & Drink, Animals & Nature, Places, Pop Culture, Sport,

@@ -45,6 +45,7 @@ window.THEME = {
     dropPerMeter: 0.014,
     dropMin: 2.0,       // ...but never less than this
     dropMax: 3.6,       // ...or more than this
+    startDepth: 12,     // meters the cages go down during the countdown, so the first tunnel is underground
     settle: 0.5         // a breather after landing, before the next prompt
   },
 

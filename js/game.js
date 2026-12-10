@@ -90,6 +90,14 @@
     ore: function () { Chip.coin(); },
     fight: function () { Chip.thud(); Chip.play([12, 19], 0.06, 'square', 0.03, 0.05); },
     layer: function () { Chip.jingle(); },
+    dig: function (n) { for (var k = 0; k < 2 + (n || 1) * 2; k++) { Chip.noise(0.07, 0.07, k * 0.14, 1200); Chip.tone(140 + (k & 1) * 30, 0.05, 'square', 0.02, k * 0.14); } },
+    vein: function (tier) { Chip.play([12, 16, 19, 24, 28].slice(0, 2 + Math.min(3, tier)).map(function (n) { return n + tier * 2; }), 0.05, 'square', 0.03); },
+    cave: function () {
+      Chip.tone(120, 0.25, 'sawtooth', 0.02, 0, 60);                    // the creak...
+      Chip.thud(); Chip.noise(1.6, 0.1, 0.25, 260); Chip.tone(80, 1.2, 'sawtooth', 0.045, 0.25, 35);
+      for (var k = 0; k < 6; k++) Chip.noise(0.1, 0.08, 0.3 + k * 0.18, 500);   // ...and the rocks
+    },
+    creak: function () { Chip.tone(70 + Math.random() * 30, 0.45, 'sawtooth', 0.012, 0, 50); },
     lever: function () { Chip.tone(196, 0.05, 'square', 0.03); Chip.noise(0.09, 0.07, 0.07, 500); Chip.tone(98, 0.12, 'triangle', 0.08, 0.07, 60); },
     rumble: function (secs) { Chip.noise(secs, 0.018, 0, 220); Chip.tone(55, secs, 'triangle', 0.035, 0, 40); },
     // A rising run of notes: the rarer the answer, the longer and higher it goes.
@@ -103,7 +111,7 @@
   };
 
   /* ================= 3. Menu ================= */
-  var settings = { opponent: 'bot', match: 'count-12', category: 'mixed', difficulty: 'normal' };
+  var settings = { opponent: 'bot', match: 'count-12', category: 'mixed', difficulty: 'normal', rules: 'dig' };
   document.title = T.gameTitle + (T.subtitle ? ' - ' + T.subtitle : '');
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
@@ -359,7 +367,7 @@
   }
 
   function makeWorld(seed) {
-    var r = rng(seed), W = T.world, w = { seed: seed, foes: [] }, y;
+    var r = rng(seed), W = T.world, w = { seed: seed, foes: [], tunnels: [] }, y;
     // Creatures waiting in the tunnels that join the two shafts.
     for (y = 26 * PXM; y < 4000 * PXM; y += lerp(W.foeSpacing[0], W.foeSpacing[1], r()) * PXM) {
       var L = T.layers[layerIndexAt(y / PXM)];
@@ -867,6 +875,9 @@
     match.players.push(makePlayer(0, n1, false));
     match.players.push(makePlayer(1, n2, !local));
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
+    // During the countdown the cages lower themselves below the grass, ready to dig.
+    var t0 = performance.now() + 500;
+    match.players.forEach(function (p) { p.from = 0; p.goal = T.transition.startDepth; p.dropAt = t0; p.dropDur = 2.2; });
     buildHud();
     $('#results').classList.add('hidden');
     show('play');
@@ -912,14 +923,14 @@
     el.className = 'qpanel p0';
     el.innerHTML = '<div class="qresult"></div>' +
       '<form class="qform" autocomplete="off"><input class="field qinput" maxlength="40" spellcheck="false" placeholder="Your answer..." disabled>' +
-      '<button class="small qgo" type="submit" disabled>Dig!</button></form>';
+      '<button class="small qgo" type="submit" disabled>Dig!</button><button class="small qcash hidden" type="button">Cash out</button></form>';
     bar.insertBefore(el, bar.firstChild);
     var steps = '';
     for (var k = 0; k < match.count; k++) steps += '<i></i>';
     q.querySelector('.qsteps').innerHTML = steps;
     ui = {
       root: el, card: q, steps: q.querySelectorAll('.qsteps i'), prog: q.querySelector('.qprog'), text: q.querySelector('.qtext'),
-      input: el.querySelector('.qinput'), go: el.querySelector('.qgo'),
+      input: el.querySelector('.qinput'), go: el.querySelector('.qgo'), cash: el.querySelector('.qcash'),
       timer: q.querySelector('.qtimer div'), result: el.querySelector('.qresult')
     };
     el.querySelector('.qform').addEventListener('submit', function (e) {
@@ -928,14 +939,20 @@
       if (!r || r.reveal) return;
       var p = activePlayer();
       if (p.isBot) return;
-      // An empty box is just a stray Enter, not a "no answer" (only the clock does that).
+      // An empty box: cash out if you've banked something; otherwise it's just a stray Enter.
+      if (!norm(ui.input.value) && r.dig[p.i].banked && !classic()) { cashOut(p); return; }
       if (!norm(ui.input.value)) {
         ui.result.innerHTML = '<span class="wait">Type an answer first!</span>';
         ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
         try { ui.input.focus(); } catch (e2) { /* ignore */ }
         return;
       }
-      give(p, ui.input.value);
+      submit(p, ui.input.value);
+    });
+    ui.cash.addEventListener('click', function () {
+      var r = match && match.round, p = r && activePlayer();
+      if (p && !p.isBot) cashOut(p);
+      try { ui.input.focus(); } catch (e) { /* ignore */ }
     });
   }
 
@@ -1000,7 +1017,7 @@
     }
     match.waitSince = 0;
     match.ri++;
-    match.round = { pr: pr, answers: [null, null], turn: 0, reveal: false, start: now };
+    match.round = { pr: pr, answers: [null, null], turn: 0, reveal: false, start: now, dig: [newDig(), newDig()] };
     match.players.forEach(function (p) {
       if (p.isBot) { p.botAt = now + rand(d.min, d.max) * 1000; p.botText = botAnswer(pr); }
     });
@@ -1017,14 +1034,17 @@
     ui.prog.textContent = (match.daily ? 'Daily ' : 'Prompt ') + match.ri + ' of ' + match.count + ' · ' + r.pr.cat + (match.local ? ' · ' + p.name + "'s turn" : '');
     ui.text.textContent = r.pr.q;
     ui.input.value = ''; ui.input.disabled = false; ui.go.disabled = false;
+    ui.cash.classList.add('hidden');
     try { ui.input.focus(); } catch (e) { /* not focusable yet */ }
-    ui.result.innerHTML = match.local && r.turn === 1
-      ? esc(match.players[0].name) + ' has dug. No peeking at their answer!'
-      : 'Go niche: rarer answers score more and drop you deeper.';
+    // Out of the cages and up to the wall. Against the bot, you both dig at once.
+    if (match.local) startDigging(p); else match.players.forEach(startDigging);
+    ui.result.innerHTML = (match.local && r.turn === 1 ? esc(match.players[0].name) + ' has dug. No peeking! ' : '') +
+      (classic() ? 'Go niche: rarer answers score more and drop you deeper.'
+        : 'Dig into the wall. Each answer must be <b>rarer</b> than the last. Cash out before it caves in!');
   }
 
   function badge(res) {
-    if (res.tier < 0) return '<span class="tier bad">' + (res.empty ? 'No answer' : 'Not in the mine') + '</span>';
+    if (res.tier < 0) return '<span class="tier bad">' + (res.caved ? 'Cave-in' : res.empty ? 'No answer' : 'Not in the mine') + '</span>';
     var R = T.rarity[res.tier];
     return '<span class="tier" style="color:' + R.color + '">' + R.name + ' +' + R.points + '</span>';
   }
@@ -1034,71 +1054,221 @@
   // Bank answers come from Wikidata already written properly ("AC/DC", "deadmau5").
   function show2(a) { return a.gen ? a.name : nice(a.name); }
 
-  // A player answers the prompt. Rarer answers drop the cage further.
-  function give(p, text) {
+  /*
+    Digging. Each prompt, your miner steps out of the cage and digs a tunnel
+    into the shaft wall. Every good answer pushes the tunnel one stretch further
+    and uncovers a vein of its rarity. Then: dig deeper (the next answer must be
+    RARER than the one you've banked) or cash out. A dig that isn't rarer, isn't
+    in the mine, or hits an answer your opponent already dug caves the tunnel in,
+    and you lose what you banked. Only your deepest answer counts, so leading
+    with a common answer on purpose gains you nothing.
+    Classic rules: one answer per prompt, no pushing your luck.
+  */
+  // Each tunnel has a vein of every rarity waiting in the rock: Coal close by, Diamond
+  // furthest in. An answer digs straight through to its own vein, so going deeper
+  // literally means going further. STR is the gap between veins (fits the screen).
+  var COLLAPSE = 1.3;             // seconds for a cave-in to run from the end back to the shaft
+  function veinGap() { return clamp(Math.floor((PW / 2 - Math.abs(SHAFT_X[0]) - SHW - 16) / 5), 14, 34); }
+  function veinU(tn, tier) { return (tier + 1) * tn.str; }
+  function newDig() { return { tunnel: [], banked: null, done: false, busyUntil: 0, started: false, caved: null }; }
+  function classic() { return settings.rules === 'classic'; }
+
+  // The miner hops out of the cage and faces the wall, pickaxe ready.
+  function startDigging(p) {
+    var D = match.round.dig[p.i];
+    if (D.started) return;
+    D.started = true;
+    var tn = { si: p.i, y: cageY(p), len: 0, goal: 0, speed: 0, str: veinGap(), banked: -1, taken: false, active: true,
+      caved: false, caveAt: 0, digs: 0, chunks: [], seed: Math.floor(Math.random() * 1e6) };
+    world.tunnels.push(tn);
+    p.tn = tn; p.mOut = true; p.mx = 0; p.mBack = false; p.mFast = false; p.carry = -1;
+  }
+  function faceX(tn) { return SHAFT_X[tn.si] + (tn.si === 0 ? -1 : 1) * (SHW + tn.goal); }
+
+  // An answer: from the box, or from the bot.
+  function submit(p, text) {
     var r = match && match.round;
-    if (!r || r.reveal || r.answers[p.i] || match.state !== 'playing') return;
+    if (!r || r.reveal || match.state !== 'playing') return;
+    var D = r.dig[p.i];
+    if (D.done || !D.started) return;
     if (!p.isBot && activePlayer() !== p) return;
-    var res = judge(r.pr, text), now = performance.now();
-    // Not in the list? No penalty: try again while the clock runs.
-    if (res.tier < 0 && !res.empty && !p.isBot) {
-      if (res.near) {
-        // Put the suggestion in the box, selected: Enter digs it, typing replaces it.
-        ui.result.innerHTML = '<b>' + esc(res.typed) + '</b> <span class="tier bad">isn\'t in the mine.</span> Did you mean <b>' +
-          esc(show2(res.near)) + '</b>? <span class="wait">Enter to dig it, or type another.</span>';
-        ui.input.value = show2(res.near);
-        try { ui.input.select(); } catch (e) { /* ignore */ }
-      } else {
-        ui.result.innerHTML = '<b>' + esc(res.typed) + '</b> <span class="tier bad">isn\'t in the mine</span> <span class="wait">Try another!</span>';
-        ui.input.value = '';
-      }
-      ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
-      if (audible(p)) Chip.bad();
-      try { ui.input.focus(); if (res.near) ui.input.select(); } catch (e) { /* ignore */ }
+    var now = performance.now(), id = match.id;
+    if (now < D.busyUntil) {   // still swinging at the last one: dig this next
+      setTimeout(function () { if (match && match.id === id && match.round === r) submit(p, text); }, D.busyUntil - now + 10);
       return;
     }
+    var res = judge(r.pr, text), top = D.banked ? D.banked.tier : -1;
+    if (res.empty) { if (p.isBot) timeUp(p); return; }
+    if (res.tier < 0) {
+      // Not in the mine. Before your first vein (or for a near-miss typo) you just try again.
+      if (!p.isBot && (res.near || top < 0)) { retry(p, res); return; }
+      return caveIn(p, res, 'notmine');
+    }
+    var mine = function (a) { return a.name === res.name; };
+    if (r.dig[1 - p.i].tunnel.some(mine)) return caveIn(p, res, 'minedout');
+    if (D.tunnel.some(mine)) return caveIn(p, res, 'again');
+    if (res.tier <= top) return caveIn(p, res, 'notrarer');
+    // A good dig: the tunnel pushes on and a new vein shows at the end.
+    var tn = p.tn, R = T.rarity[res.tier], last = res.tier >= 4 || classic();
+    var target = veinU(tn, res.tier), stretches = (target - tn.goal) / tn.str;
+    var digSecs = clamp(0.3 + stretches * 0.28, 0.55, 1.7);   // further veins take longer to reach
+    D.tunnel.push(res); D.banked = res; D.busyUntil = now + digSecs * 1000;
+    tn.goal = target; tn.speed = (target - tn.len) / digSecs; tn.digs++; p.digUntil = now + digSecs * 1000;
+    if (audible(p)) Sfx.dig(Math.ceil(stretches));
+    setTimeout(function () {
+      if (!match || match.id !== id) return;
+      tn.banked = res.tier;
+      burst(faceX(tn), tn.y - 9, R.color, 8 + res.tier * 7, 34);
+      popAt(faceX(tn), tn.y - 24, R.name + '!', R.color);
+      if (audible(p)) Sfx.vein(res.tier);
+    }, digSecs * 1000);
+    if (!p.isBot) {
+      ui.input.value = '';
+      ui.result.innerHTML = said(res) + '<span class="tier" style="color:' + R.color + '">' + R.name + ' vein</span>' +
+        (last ? (res.tier >= 4 ? ' Nothing is rarer than Diamond. Cashing out!' : ' Cashing out!')
+          : ' <span class="wait">Banked +' + R.points + '. Dig deeper (rarer than ' + R.name + ') or cash out.</span>');
+      setCash(p);
+    }
+    if (last) setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, digSecs * 1000 + 350);
+    else if (p.isBot) botPlan(p);
+  }
+
+  // Not in the mine: no harm done, have another go (with a suggestion for a typo).
+  function retry(p, res) {
+    if (res.near) {
+      // Put the suggestion in the box, selected: Enter digs it, typing replaces it.
+      ui.result.innerHTML = '<b>' + esc(res.typed) + '</b> <span class="tier bad">isn\'t in the mine.</span> Did you mean <b>' +
+        esc(show2(res.near)) + '</b>? <span class="wait">Enter to dig it, or type another.</span>';
+      ui.input.value = show2(res.near);
+    } else {
+      ui.result.innerHTML = '<b>' + esc(res.typed) + '</b> <span class="tier bad">isn\'t in the mine</span> <span class="wait">Try another!</span>';
+      ui.input.value = '';
+    }
+    ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
+    if (audible(p)) Chip.bad();
+    try { ui.input.focus(); if (res.near) ui.input.select(); } catch (e) { /* ignore */ }
+  }
+
+  // Take what you've banked back to the cage.
+  function cashOut(p) {
+    var r = match && match.round;
+    if (!r || r.reveal) return;
+    var D = r.dig[p.i], now = performance.now(), id = match.id;
+    if (D.done || !D.banked) return;
+    if (now < D.busyUntil) { setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, D.busyUntil - now + 20); return; }
+    D.done = true;
+    p.tn.taken = true;
+    p.carry = D.banked.tier; p.mBack = true;
+    if (audible(p)) Chip.coin();
+    finishTurn(p, D.banked);
+  }
+
+  // The tunnel comes down. Whatever you banked is buried.
+  function caveIn(p, res, why) {
+    var r = match.round, D = r.dig[p.i], now = performance.now(), tn = p.tn;
+    D.done = true; D.caved = why;
+    tn.caved = true; tn.caveAt = now + 250; tn.len = Math.max(tn.len, 1);   // a creak, then it comes down
+    p.jamUntil = now + 1500; p.mBack = true; p.mFast = true; p.carry = -1;
+    if (p.i === 0 || match.local) match.shake = COLLAPSE + 0.4;
+    if (audible(p)) Sfx.cave();
+    finishTurn(p, { tier: -1, caved: why, typed: res.typed, name: res.name, gen: res.gen, was: res.tier, lost: D.banked });
+  }
+
+  // Out of time: cash out what you have, or come back empty-handed.
+  function timeUp(p) {
+    var D = match.round.dig[p.i];
+    if (D.done) return;
+    if (D.banked) { D.busyUntil = 0; return cashOut(p); }
+    D.done = true; p.mBack = true;
+    finishTurn(p, { tier: -1, empty: true });
+  }
+
+  // The cash-out button shows what you'd take home.
+  function setCash(p) {
+    var D = match.round.dig[p.i], b = ui.cash;
+    if (!D.banked || D.done || p.isBot || classic()) { b.classList.add('hidden'); return; }
+    var R = T.rarity[D.banked.tier];
+    b.classList.remove('hidden');
+    b.innerHTML = 'Cash out <span style="color:' + R.color + '">' + R.name + ' +' + R.points + '</span>';
+  }
+
+  // A player is done with this prompt (cashed out, caved in, or out of time).
+  function finishTurn(p, res) {
+    var r = match.round, now = performance.now(), id = match.id;
     r.answers[p.i] = res;
     p.answered++;
-    var secs = ((p.isBot ? p.botAt : now) - (match.local ? r.turnStart : r.start)) / 1000;
+    var secs = (now - (match.local ? r.turnStart : r.start)) / 1000;
     if (res.tier >= 0) {
       var D = T.dig, R = T.rarity[res.tier];
       p.correct++; p.streak++; p.best = Math.max(p.best, p.streak);
-      var gain = R.meters + Math.min(p.streak - 1, D.streakCap) * D.streakBonus + (secs <= D.quickSeconds ? D.quickBonus : 0);
-      p.pending = gain;   // the cage drops between prompts, once both have answered
-      p.log.push({ q: r.pr.q, a: res.name, gen: res.gen, tier: res.tier });
-      if (!p.isBot) Sfx.right();
+      p.pending = R.meters + Math.min(p.streak - 1, D.streakCap) * D.streakBonus + (secs <= D.quickSeconds ? D.quickBonus : 0);
+      p.log.push({ q: r.pr.q, a: res.name, gen: res.gen, tier: res.tier, digs: r.dig[p.i].tunnel.length });
     } else {
       p.streak = 0; p.pending = 0;
-      p.log.push({ q: r.pr.q, tier: -1 });
-      if (!p.isBot) Sfx.wrong();
+      p.log.push({ q: r.pr.q, tier: -1, caved: res.caved });
     }
-    var id = match.id;
     if (!p.isBot) {
-      lockInput();
-      ui.result.innerHTML = match.local && p.i === 0 ? 'Answer locked in!' : said(res) + badge(res) +
-        (!match.local ? ' <span class="wait">Waiting for ' + esc(match.players[1].name) + '...</span>' : '');
-      // Once you've answered, the bot doesn't keep you waiting long.
-      match.players.forEach(function (b) { if (b.isBot && !r.answers[b.i]) b.botAt = Math.min(b.botAt, now + rand(600, 1600)); });
+      lockInput(); ui.cash.classList.add('hidden');
+      var msg = res.caved ? caveText(res, match.players[1 - p.i]) : res.empty ? '<span class="tier bad">Time\'s up!</span>' : said(res) + badge(res) + ' Cashed out!';
+      ui.result.innerHTML = match.local && p.i === 0 ? msg + ' <span class="wait">Pass to ' + esc(match.players[1].name) + '.</span>'
+        : msg + (!match.local ? ' <span class="wait">Waiting for ' + esc(match.players[1].name) + '...</span>' : '');
+      // Once you're done, the bot doesn't keep you waiting long.
+      r.hurry = true;
+      match.players.forEach(function (b) { if (b.isBot && !r.dig[b.i].done) b.botAt = Math.min(b.botAt, now + rand(700, 1500)); });
     }
     if (match.local && r.turn === 0) {
       r.turn = 1;
-      setTimeout(function () { if (match && match.id === id && match.round === r) openTurn(); }, 1100);
+      setTimeout(function () { if (match && match.id === id && match.round === r) openTurn(); }, 1600);
       return;
     }
-    if (r.answers[0] && r.answers[1]) setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, 700);
+    // A cave-in gets time to finish coming down before the reveal.
+    var cav = r.answers.some(function (a) { return a && a.caved; });
+    if (r.answers[0] && r.answers[1]) setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? 2000 : 900);
+  }
+  function caveText(res, opp) {
+    var w = '<b>' + esc(res.name ? show2(res) : res.typed) + '</b>';
+    var why = res.caved === 'notmine' ? w + ' isn\'t in the mine'
+      : res.caved === 'minedout' ? w + ' was already dug by ' + esc(opp.name) + ': mined out'
+      : res.caved === 'again' ? 'You already dug ' + w
+      : w + ' is only ' + T.rarity[res.was].name + ', not rarer';
+    return '<span class="tier bad">Cave-in!</span> ' + why + (res.lost ? '. Your ' + T.rarity[res.lost.tier].name + ' is buried.' : '.');
+  }
+
+  // ---- The bot: digs, then pushes its luck (more on Hard) or cashes out ----
+  var PUSH = { easy: [0.3, 0.18, 0.08, 0.04], normal: [0.5, 0.36, 0.22, 0.1], hard: [0.66, 0.52, 0.38, 0.2] };
+  var SKILL = { easy: 0.45, normal: 0.6, hard: 0.72 };
+  function botPlan(p) {
+    var r = match.round, D = r.dig[p.i], now = performance.now(), top = D.banked.tier;
+    var go = !classic() && top < 4 && Math.random() < PUSH[settings.difficulty][top] && r.endAt - now > 6000;
+    p.botAt = D.busyUntil + (r.hurry ? rand(0.6, 1.3) : rand(1.6, 3.6)) * 1000;
+    p.botText = go ? botNext(r.pr, D) : null;   // null: cash out
+  }
+  function botNext(pr, D) {
+    var top = D.banked.tier, used = {}, t, pool = [];
+    D.tunnel.forEach(function (a) { used[a.name] = 1; });
+    var fresh = function (list) { return list.filter(function (a) { return !used[a.name]; }); };
+    if (Math.random() < SKILL[settings.difficulty]) {
+      for (t = 4; t > top; t--) if (fresh(pr.tiers[t]).length && (!pool.length || Math.random() < 0.6)) pool = fresh(pr.tiers[t]);
+    }
+    if (!pool.length) for (t = 0; t <= top; t++) pool = pool.concat(fresh(pr.tiers[t]));   // misjudged: not rarer
+    return pool.length ? pick(pool).name : '';
   }
 
   // Show both answers, and a few rare ones nobody thought of.
   function reveal() {
     var r = match.round, P = match.players, id = match.id;
     r.reveal = true; lockInput();
+    P.forEach(function (p) { if (p.tn) p.tn.active = false; });   // the veins ahead fade back into the rock
     var mine = r.answers[0], st = ui.steps[match.ri - 1];
     if (st) { st.classList.remove('now'); st.style.background = mine.tier >= 0 ? T.rarity[mine.tier].color : '#5a2a2a'; }
     var best = Math.max(r.answers[0].tier, r.answers[1].tier), pool = [];
     for (var t = Math.max(best + 1, 3); t <= 4; t++) pool = pool.concat(r.pr.tiers[t]);
     var ex = shuffle(pool).slice(0, 3).map(function (a) { return esc(nice(a.name)); }).join(', ');
     ui.result.innerHTML = P.map(function (p) {
-      return '<span class="who p' + p.i + '">' + esc(p.name) + ':</span> ' + said(r.answers[p.i]) + badge(r.answers[p.i]);
+      var res = r.answers[p.i], D = r.dig[p.i], way = D.tunnel.slice(0, res.caved ? D.tunnel.length : -1);
+      var path = way.map(function (a) { return '<span style="color:' + T.rarity[a.tier].color + '">' + esc(show2(a)) + '</span>'; }).join(' → ');
+      var end = res.caved ? '<s>' + esc(res.name ? show2(res) : res.typed) + '</s> ' + badge(res) : said(res) + badge(res);
+      return '<span class="who p' + p.i + '">' + esc(p.name) + ':</span> ' + (path ? path + ' → ' : '') + end;
     }).join('<br>') + (ex ? '<div class="rarer">Rare finds: ' + ex + '</div>' : '');
     ui.timer.style.width = '0%';
     var X = T.transition, live = function () { return match && match.id === id && match.state === 'playing' && match.round === r; };
@@ -1139,7 +1309,7 @@
   // The big rarity reveal over a cage (drawn smooth, on the overlay).
   function showRarity(p, res) {
     var tier = res.tier, R = tier >= 0 ? T.rarity[tier] : null, col = R ? R.color : '#ff8a8a';
-    match.shows.push({ p: p, tier: tier, t: 0, name: R ? R.name + '!' : (res.empty ? 'Too slow' : 'Not in the mine'),
+    match.shows.push({ p: p, tier: tier, t: 0, name: R ? R.name + '!' : res.caved === 'minedout' ? 'Mined out!' : res.caved ? 'Cave-in!' : (res.empty ? 'Too slow' : 'Not in the mine'),
       pts: R ? '+' + R.points : '+0', word: R ? show2(res) : '', color: col });
     var n = R ? 10 + tier * 16 : 6;
     burst(SHAFT_X[p.i], cageY(p) - 9, col, n, 30 + Math.max(0, tier) * 14);
@@ -1179,6 +1349,25 @@
       p.vel = dist * 30 * k * k * (1 - k) * (1 - k) / p.dropDur;
       if (k >= 1) { p.s = p.goal; p.vel = 0; p.dropDur = 0; p.landAt = now; }
     } else p.vel = 0;
+    if (p.tn && !p.tn.caved && p.tn.len < p.tn.goal) p.tn.len = Math.min(p.tn.goal, p.tn.len + p.tn.speed * dt);
+    if (p.mOut && p.tn) {
+      var tn = p.tn, side = p.i === 0 ? -1 : 1;
+      var want = p.mBack ? 0 : Math.max(SHW - 3, SHW + tn.len - 4), sp = p.mFast ? 160 : p.mBack ? 110 : 140;
+      var mv = clamp(want - p.mx, -sp * dt, sp * dt);
+      p.mx += mv; p.mVel = mv / Math.max(dt, 0.001);
+      if (p.mBack && p.mx < 0.5) { p.mOut = false; p.mx = 0; p.mFast = false; }
+      if (now < p.digUntil) for (var ch = 0; ch < 2; ch++) if (Math.random() < dt * 22) {   // rock flying off the face
+        var fxx = SHAFT_X[p.i] + side * (SHW + tn.len);
+        match.fx.push({ x: fxx, y: tn.y - rand(3, 15), vx: -side * rand(20, 80), vy: rand(-60, -10), g: 240, life: 0.5, c: Math.random() < 0.5 ? '#8a7560' : '#5a4636', sz: Math.random() < 0.35 ? 2 : 1 });
+      }
+      // The further in, the more it complains: dust and pebbles from the roof, creaking props.
+      var deep = tn.len / (tn.str * 5);
+      if (!tn.caved && !p.mBack && tn.len > tn.str) {
+        if (Math.random() < dt * (1 + deep * 9)) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + rand(2, tn.len)), y: tn.y - 17, vx: rand(-3, 3), vy: 8, g: 110, life: 0.8, c: Math.random() < 0.7 ? '#8a7560' : '#b8a68c', sz: 1 });
+        if (deep > 0.5 && Math.random() < dt * deep * 2) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + rand(2, tn.len)), y: tn.y - 17, vx: 0, vy: 20, g: 260, life: 0.5, c: '#5a4636', sz: 2 });
+        if (audible(p) && Math.random() < dt * (0.15 + deep * 0.6)) Sfx.creak();
+      }
+    }
     var y = p.s * PXM, sx = SHAFT_X[p.i];
     // The first explorer past a tunnel creature defeats it (just for show).
     while (p.fi < world.foes.length && world.foes[p.fi].y <= y) {
@@ -1273,10 +1462,16 @@
         var r = match.round, ap = activePlayer(), left = Math.max(0, r.endAt - now);
         ui.timer.style.width = (left / (T.round.seconds * 1000) * 100).toFixed(1) + '%';
         ui.timer.parentNode.classList.toggle('low', left < 5000);
-        if (!ap.isBot && !r.answers[ap.i] && left <= 0) give(ap, '');
-        match.players.forEach(function (p) { if (p.isBot && !r.answers[p.i] && now >= p.botAt) give(p, p.botText); });
+        if (!ap.isBot && r.dig[ap.i].started && !r.dig[ap.i].done && left <= 0) timeUp(ap);
+        match.players.forEach(function (p) {
+          var D = r.dig[p.i];
+          if (!p.isBot || D.done || !D.started) return;
+          if (left <= 0) timeUp(p);
+          else if (now >= p.botAt) { if (p.botText === null) cashOut(p); else submit(p, p.botText); }
+        });
       }
       match.players.forEach(function (p) { updatePlayer(p, dt, now); });
+      updateCollapses(dt, now);
       updateEffects(dt);
       updateCamera(dt);
       draw(match.t, now, dt);
@@ -1298,7 +1493,9 @@
     drawSparkles(g, vis, t);
     drawRoamers(g, vis, t);
     drawFoes(g, t);
+    drawTunnels(g, t, now);
     P.forEach(function (p) { drawCage(g, p, t, now); });
+    P.forEach(function (p) { drawOutMiner(g, p, t, now); });
     drawFx(g);
     drawLighting(g, vis, t);
     drawSpeed(g, dt);
@@ -1466,7 +1663,7 @@
     var reaching = p.leverAt > 0 && !landed && lt < 1500;
     drawRig(g, sx, fy, {
       face: face, team: T.colors.players[p.i], look: p.look, t: t, now: now, L: L, reaching: reaching, lt: lt,
-      stunned: now < p.jamUntil, swing: now < p.swingUntil, moving: Math.abs(p.vel) > 5
+      stunned: now < p.jamUntil, swing: now < p.swingUntil, moving: Math.abs(p.vel) > 5, empty: p.mOut
     });
     // Sparks off the guide rails at full speed.
     if (fast && Math.random() < 0.6) {
@@ -1478,6 +1675,122 @@
       for (var k = 0; k < 2; k++) match.fx.push(trailBit(p.look.trail, SHAFT_X[p.i] + rand(-9, 9), cageY(p) - 19 - rand(0, 4), t));
     }
   }
+  // ---- Tunnels dug into the shaft walls (they stay, so you see your past rounds) ----
+  var RUBBLE = ['#5a4636', '#6e5846', '#3e3026', '#7d6a58', '#4a3a2c'];
+  function drawTunnels(g, t, now) {
+    world.tunnels.forEach(function (tn) {
+      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, yF = tn.y - 2 - camY, str = tn.str;
+      if (yF < -30 || yF > PH + 30) return;
+      var X = function (u) { return x0 + side * u - camX; };
+      var len = Math.round(tn.len), yT = yF - 16, live = tn.active && !tn.caved;
+      // Veins waiting further in: you can see them glinting in the rock. Rarer = further, bigger, shinier.
+      if (live) for (var vt = 0; vt < 5; vt++) {
+        var vu = veinU(tn, vt);
+        if (vu > len + 2) drawVein(g, X(vu), yF - 8 + Math.round((hash(vt, tn.seed, 5) - 0.5) * 6), vt, t, 0.8, side);
+      }
+      if (len < 1) return;
+      var front = tn.caved ? collapseFront(tn, now) : 1e9, ck = tn.caved ? (now - tn.caveAt) / (COLLAPSE * 1000) : 0;
+      for (var u = 0; u < len; u++) {
+        var x = X(u + 1);
+        if (x < -1 || x > PW) continue;
+        var e = len - u, nar = e < 2 ? 3 : e < 3 ? 1 : 0;              // a rounded end
+        var jt = (hash(u, tn.seed, 7) < 0.35 ? 1 : 0) + nar, jb = (hash(u, tn.seed, 9) < 0.25 ? 1 : 0) + (nar > 2 ? 1 : 0);
+        var top = yT + jt, bot = yF - jb;
+        px(g, x, top - 1, 1, 1, '#070403');
+        px(g, x, top, 1, bot - top, '#170e09');
+        px(g, x, bot, 1, 1, '#3a2a1c'); px(g, x, bot + 1, 1, 1, '#070403');
+        if (u % 3 === 0 && u > 2 && e > 3) px(g, x, bot - 1, 1, 1, css(WOOD_D, 0.9));   // sleepers
+        if (u > 2 && e > 3) px(g, x, bot - 2, 1, 1, '#6b6f78');                        // the rail
+        if (u > 2 && e > 2 && tn.digs >= 2) px(g, x, top, 1, 1, css(WOOD_D, 0.8));    // planks along the roof
+        // Rubble piling up as the roof comes down.
+        if (tn.caved && u >= front) {
+          var lvl = clamp((ck * COLLAPSE * 1000 - (len - u) / len * COLLAPSE * 1000) / 320, 0, 1);
+          var h = Math.round((bot - top) * lvl * (0.85 + hash(u, tn.seed, 11) * 0.15));
+          for (var yy = bot - h; yy < bot; yy++) px(g, x, yy, 1, 1, RUBBLE[Math.floor(hash(u, yy + tn.y, 3) * RUBBLE.length)]);
+        }
+      }
+      // Timber frames at every vein you pass, a lantern on every other one, cracks as it gets long.
+      for (var k = 1; k * str <= len - 3; k++) {
+        var fu = k * str - 3, fx = X(fu), broken = tn.caved && fu >= front;
+        if (broken) { pline(g, fx - side * 3, yF - 3, fx + side * 2, yF - 9, css(WOOD_D, 1)); continue; }
+        px(g, fx, yT + 1, 1, 15, css(WOOD_D, 1)); px(g, fx + side, yT + 1, 1, 15, css(WOOD, 0.9));
+        px(g, fx - 3, yT + 1, 8, 1, css(WOOD, 1.1));
+        pline(g, fx - side * 3, yT + 2, fx, yT + 5, css(WOOD_D, 1)); pline(g, fx + side * 4, yT + 2, fx + side, yT + 5, css(WOOD_D, 1));
+        if (k % 2 === 1 && tn.active) {   // a hanging lantern
+          var lx = fx + side * 4, fl = Math.sin(t * 9 + k) > -0.7;
+          px(g, lx, yT + 2, 1, 2, '#3a3a3a'); px(g, lx - 1, yT + 4, 3, 3, '#3a2a1a'); px(g, lx, yT + 5, 1, 1, fl ? '#ffe08a' : '#ffb347');
+        }
+        if (tn.digs >= 2 && !tn.caved) for (var c = 0; c < 5; c++) px(g, fx + side * (c + 5), yT + 1 + ((c * 7 + k) % 3 === 0 ? 1 : 0), 1, 1, '#050302');
+      }
+      // A minecart parked at the mouth once it's a proper tunnel.
+      if (len > str * 1.6 && !(tn.caved && front < 14)) {
+        var cx = X(9);
+        px(g, cx - 4, yF - 7, 9, 4, '#4a3a2c'); px(g, cx - 4, yF - 7, 9, 1, '#7d6a58'); px(g, cx - 3, yF - 6, 7, 1, '#2a1d14');
+        px(g, cx - 3, yF - 3, 2, 2, '#1d1a22'); px(g, cx + 2, yF - 3, 2, 2, '#1d1a22');
+      }
+      // The veins you've broken into: the one you're standing at glows in the rock face.
+      for (var gt = 0; gt < 5; gt++) {
+        var gu = veinU(tn, gt);
+        if (gu > len + 1 || (tn.caved && gu >= front)) continue;
+        if (gt === tn.banked && !tn.taken && !tn.caved && gu >= len - 1) drawVein(g, X(gu + 1), yF - 9, gt, t, 1, side);
+        else if (gt <= tn.banked || gu < len - 2) { var rc = css(rgb(T.rarity[gt].color), 0.55); px(g, X(gu), yT + 1, 2, 1, rc); px(g, X(gu) + side, yF - 1, 1, 1, rc); }
+      }
+      tn.chunks.forEach(function (c) { var cx2 = X(c.u); px(g, cx2, Math.round(c.y - camY), c.sz, c.sz, c.c); });
+    });
+  }
+  // An ore vein set in the rock. a: how bright (veins further in are half hidden).
+  function drawVein(g, x, y, tier, t, a, side) {
+    var col = T.rarity[tier].color, c = rgb(col), lit = css(c, 0.35 + 0.65 * a), dark = css(c, 0.25 + 0.35 * a);
+    var n = 3 + tier * 2, sp = 2 + tier;
+    for (var i = 0; i < n; i++) {
+      var dx = Math.round((hash(i, tier, 21) - 0.5) * sp * 2), dy = Math.round((hash(i, tier, 22) - 0.5) * sp * 1.4);
+      px(g, x + dx, y + dy, 2, 1, i % 3 ? lit : dark); px(g, x + dx, y + dy + 1, 1, 1, dark);
+    }
+    px(g, x - 1, y, 3, 1, lit); px(g, x, y - 1, 1, 3, lit);
+    // Glints: rarer veins sparkle more.
+    for (var s = 0; s <= tier; s++) {
+      var ph = t * (2 + tier) + s * 1.7 + tier;
+      if (Math.sin(ph) > 0.75 - tier * 0.05) {
+        var gx = x + Math.round((hash(s, tier, 31) - 0.5) * sp * 2), gy = y + Math.round((hash(s, tier, 32) - 0.5) * sp);
+        px(g, gx, gy, 1, 1, '#ffffff');
+        if (tier >= 3) { px(g, gx - 1, gy, 3, 1, 'rgba(255,255,255,0.7)'); px(g, gx, gy - 1, 1, 3, 'rgba(255,255,255,0.7)'); }
+      }
+    }
+  }
+
+  // A cave-in: the roof comes down from the far end back towards the shaft.
+  function collapseFront(tn, now) { return tn.len * (1 - clamp((now - tn.caveAt) / (COLLAPSE * 1000), 0, 1)); }
+  function updateCollapses(dt, now) {
+    world.tunnels.forEach(function (tn) {
+      if (!tn.caved || tn.done) return;
+      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, yF = tn.y - 2, k = (now - tn.caveAt) / (COLLAPSE * 1000);
+      if (k > 0 && k < 1) {
+        var uf = collapseFront(tn, now);
+        for (var n = 0; n < 4; n++) if (Math.random() < dt * 40) {   // chunks of roof
+          var u = uf + rand(0, 10);
+          tn.chunks.push({ u: u, y: yF - 16, vy: rand(0, 30), floor: yF - 1 - rand(0, 4), sz: Math.random() < 0.4 ? 3 : 2,
+            c: RUBBLE[Math.floor(Math.random() * RUBBLE.length)] });
+        }
+        if (Math.random() < dt * 30) match.fx.push({ x: x0 + side * uf, y: yF - rand(2, 14), vx: -side * rand(10, 50), vy: rand(-30, 5), g: -10, life: 0.8, c: Math.random() < 0.5 ? '#a89880' : '#8a7a66', sz: 2 });
+      }
+      if (k >= 1 && !tn.puffed) {   // a cloud of dust blows out into the shaft
+        tn.puffed = true;
+        for (var d = 0; d < 40; d++) match.fx.push({ x: x0 + side * rand(0, 6), y: yF - rand(0, 16), vx: -side * rand(20, 90), vy: rand(-40, 10), g: -6, life: 0.8 + Math.random() * 0.8, c: Math.random() < 0.5 ? '#b8a68c' : '#8a7a66', sz: Math.random() < 0.5 ? 3 : 2 });
+      }
+      tn.chunks.forEach(function (c) { if (c.y < c.floor) { c.vy += 420 * dt; c.y = Math.min(c.floor, c.y + c.vy * dt); } });
+      if (k > 1.6) { tn.chunks = []; tn.done = true; }
+    });
+  }
+
+  // A miner out of his cage: walking to the wall, digging, or heading home.
+  function drawOutMiner(g, p, t, now) {
+    if (!p.mOut || !p.tn) return;
+    var side = p.i === 0 ? -1 : 1, x = Math.round(SHAFT_X[p.i] + side * p.mx) - camX, fy = p.tn.y - camY;
+    var moving = Math.abs(p.mVel || 0) > 5, step = moving && Math.floor(t * 10) % 2 === 0;
+    drawMiner(g, x, fy, { face: p.mBack ? -side : side, look: p.look, team: T.colors.players[p.i], t: t, now: now,
+      digging: now < p.digUntil, stunned: now < p.jamUntil, carry: p.carry, step: step, bob: step ? -1 : 0 });
+  }
+
   function trailBit(tr, x, y, t) {
     var c = tr.rainbow ? 'hsl(' + Math.round((t * 160 + Math.random() * 60) % 360) + ',90%,62%)' : tr.colors[Math.floor(Math.random() * tr.colors.length)];
     if (tr.kind === 'bubble') return { x: x, y: y, vx: rand(-6, 6), vy: rand(-25, -8), g: -30, life: 0.9 + Math.random() * 0.6, c: c, sz: Math.random() < 0.4 ? 2 : 1 };
@@ -1495,33 +1808,30 @@
 
   // A cage with its miner, dressed in a look (see js/cosmetics.js). (sx, fy) is the
   // bottom centre of the cage. Used in the mine and in the Trading Post preview.
-  function drawRig(g, sx, fy, o) {
-    var face = o.face, look = o.look, t = o.t, now = o.now, F = look.cage.frame;
-    var lean = o.reaching && o.lt > 200 && o.lt < 700 ? 1 : 0;
-    px(g, sx - 8, fy - 16, 17, 15, F ? F.back : '#24160c');            // back of the cage
-    // Shirt colour: your team's, or your outfit's.
-    var O = look.outfit, shirt = o.team, shade = css(rgb(o.team), 0.7);
+  function minerColors(look, team, t) {
+    var O = look.outfit, shirt = team, shade = css(rgb(team), 0.7);
     if (O.rainbow) { shirt = hslCol(t * 90, 85, 60); shade = hslCol(t * 90, 75, 42); }
     else if (O.color) { shirt = O.color; shade = css(rgb(O.color), 0.7); }
-    var pal = { s: T.colors.explorerSkin, k: '#1a1010', h: '#6b4226', c: shirt, C: shade, B: '#3a2a1a', p: '#3d4f7a' };
-    var fpal = look.face.pal || {};
-    var lbx = sx + face * 6, lby = fy - 5, la = lerp(0.55, -1.15, o.L || 0);
-    var lhx = Math.round(lbx + face * Math.sin(la) * 6), lhy = Math.round(lby - Math.cos(la) * 6);
-    // The miner (leans in as he pulls the lever).
-    var mx = sx - 4 + face * lean, my = fy - 14 + (o.stunned ? 1 : 0) + lean;
-    for (var r = 0; r < MINER.length; r++) {
-      if (r < 3) continue;                               // the hat goes on last
+    return { s: T.colors.explorerSkin, k: '#1a1010', h: '#6b4226', c: shirt, C: shade, B: '#3a2a1a', p: '#3d4f7a' };
+  }
+  // The miner on his own. sx is his middle; he stands on the row at fy - 2 (like a cage floor).
+  function drawMiner(g, sx, fy, o) {
+    var face = o.face, look = o.look, t = o.t, now = o.now, lean = o.lean || 0;
+    var pal = minerColors(look, o.team, t), fpal = look.face.pal || {};
+    var mx = sx - 4 + face * lean, my = fy - 14 + (o.stunned ? 1 : 0) + lean + (o.bob || 0);
+    for (var r = 3; r < MINER.length; r++) {             // the hat goes on last
       var row = look.face.rows[r] || MINER[r], ox = 0, oy = 0;
       if (lean && r >= 10) { ox = -face; oy = -1; }      // feet stay planted
+      if (o.step && r >= 10) row = r === 10 ? '...pp....' : '...kk....';   // mid-stride
       for (var c = 0; c < 9; c++) {
         var ch = row.charAt(face > 0 ? c : 8 - c), colr = fpal[ch] || pal[ch];
         if (colr) { g.fillStyle = colr; g.fillRect(mx + c + ox, my + r + oy, 1, 1); }
       }
     }
     rowSprite(g, look.hat.rows, look.hat.pal, mx, my - 1, face < 0);
-    // Pickaxe on his back shoulder, swinging after a fight.
-    var bf = -face, hx = sx - face * 3, hy = fy - 8;
-    var ang = o.swing ? (Math.sin(now / 45) > 0 ? -0.2 : 1.2) : 0.6;
+    // Pickaxe: on his back shoulder, swinging after a fight, or hacking at the rock in front.
+    var bf = o.digging ? face : -face, hx = sx + bf * 3, hy = my + 6;
+    var ang = o.swing || o.digging ? (Math.sin(now / (o.digging ? 55 : 45)) > 0 ? -0.2 : 1.2) : 0.6;
     g.fillStyle = '#8b5a2b';
     for (var q = 0; q < 6; q++) g.fillRect(hx + Math.round(Math.cos(ang) * q * bf), hy - Math.round(Math.sin(ang) * q), 1, 1);
     var tx = hx + Math.round(Math.cos(ang) * 6 * bf), ty = hy - Math.round(Math.sin(ang) * 6);
@@ -1532,6 +1842,23 @@
         px(g, sx + Math.round(Math.cos(a) * 5), my - 4 + Math.round(Math.sin(a) * 1.5), 1, 1, '#ffd23f');
       }
     }
+    if (o.carry >= 0) {   // the gem he's bringing home
+      var gc = T.rarity[o.carry].color;
+      px(g, sx - 1, my - 6, 3, 3, gc); px(g, sx - 1, my - 6, 1, 1, '#ffffff');
+      if (Math.sin(t * 9) > 0.3) px(g, sx + 2, my - 7, 1, 1, '#ffffff');
+    }
+    return { my: my, pal: pal };
+  }
+
+  // A cage with its miner, dressed in a look (see js/cosmetics.js). (sx, fy) is the
+  // bottom centre of the cage. Used in the mine and in the Trading Post preview.
+  function drawRig(g, sx, fy, o) {
+    var face = o.face, look = o.look, t = o.t, F = look.cage.frame;
+    var lean = o.reaching && o.lt > 200 && o.lt < 700 ? 1 : 0;
+    px(g, sx - 8, fy - 16, 17, 15, F ? F.back : '#24160c');            // back of the cage
+    var lbx = sx + face * 6, lby = fy - 5, la = lerp(0.55, -1.15, o.L || 0);
+    var lhx = Math.round(lbx + face * Math.sin(la) * 6), lhy = Math.round(lby - Math.cos(la) * 6);
+    var m = o.empty ? null : drawMiner(g, sx, fy, { face: face, look: look, team: o.team, t: t, now: o.now, lean: lean, stunned: o.stunned, swing: o.swing });
     // The frame: roof, posts, floor, a gate with bars.
     var wd = F ? F.d : css(WOOD_D, 1), wl = F ? F.l : css(WOOD, 1.1), bars = F ? F.bars : '#9aa1aa';
     px(g, sx - 9, fy - 18, 19, 2, wd); px(g, sx - 9, fy - 18, 19, 1, wl);
@@ -1544,11 +1871,11 @@
     px(g, lbx - 1, lby - 1, 3, 2, '#3a3a3a');
     pline(g, lbx, lby - 1, lhx, lhy, '#c9ced6');
     px(g, lhx - 1, lhy - 1, 2, 2, '#ff4d4d'); px(g, lhx - 1, lhy - 1, 1, 1, '#ffb0b0');
-    if (o.reaching) {
-      var ax = sx + face * 2 + face * lean, ay = my + 8, rk = clamp(o.lt / 260, 0, 1);
+    if (o.reaching && m) {
+      var ax = sx + face * 2 + face * lean, ay = m.my + 8, rk = clamp(o.lt / 260, 0, 1);
       var ex = Math.round(lerp(ax, lhx, rk)), ey = Math.round(lerp(ay, lhy, rk));
-      pline(g, ax, ay, ex, ey, shirt);
-      px(g, ex, ey, 1, 1, pal.s);
+      pline(g, ax, ay, ex, ey, m.pal.c);
+      px(g, ex, ey, 1, 1, m.pal.s);
     }
     // Hook and chain on the roof.
     px(g, sx, fy - 19, 1, 1, '#c9ced6');
@@ -1594,11 +1921,19 @@
       });
     });
     match.players.forEach(function (p) {
-      src.push([SHAFT_X[p.i] - camX + (p.i ? -2 : 2), cageY(p) - camY - 11, 44, 1.0]);
+      if (p.mOut && p.tn) src.push([SHAFT_X[p.i] + (p.i ? 1 : -1) * p.mx - camX, p.tn.y - camY - 11, 46, 1.05]);
+      else src.push([SHAFT_X[p.i] - camX + (p.i ? -2 : 2), cageY(p) - camY - 11, 44, 1.0]);
       var glow = p.look.pet.glow || p.look.cage.glow;    // a wisp or a crystal cage lights up the dark
       if (glow) src.push([SHAFT_X[p.i] - camX + (p.i ? 4 : -4), cageY(p) - camY - 20, 26, 0.7]);
     });
     world.foes.forEach(function (f) { if (f.type.glow && f.claimed < 0) src.push([-camX, f.y - camY - 4, 20, 0.6]); });
+    world.tunnels.forEach(function (tn) {
+      if (!tn.active || tn.caved) return;
+      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW - camX, yy = tn.y - camY;
+      if (yy < -30 || yy > PH + 30) return;
+      for (var k = 1; k * tn.str <= tn.len - 3; k += 2) src.push([x0 + side * (k * tn.str + 1), yy - 12, 24, 0.55 + Math.sin(t * 9 + k) * 0.05]);
+      for (var vt = 2; vt < 5; vt++) if (veinU(tn, vt) > tn.len + 2) src.push([x0 + side * veinU(tn, vt), yy - 10, 8 + vt * 2, 0.35]);
+    });
     if (mouse.seen) src.push([mouse.x, mouse.y, T.world.lantern * (0.97 + Math.sin(t * 11) * 0.03), 1.25]);
     for (var s = 0; s < src.length; s++) {
       var L = src[s], lx = L[0], ly = L[1], r = L[2], inten = L[3], r2 = r * r;
@@ -1827,6 +2162,13 @@
     var ln = T.layers[p.layerIdx].name;
     if (cd.layer.textContent !== ln) cd.layer.textContent = ln;
     var other = match.players[1 - p.i], lead = Math.round(p.s - other.s), bits = [];
+    var D = match.round && match.round.dig && match.state === 'playing' && !match.round.reveal ? match.round.dig[p.i] : null;
+    if (D && D.started) {
+      if (D.caved) bits.push('Caved in!');
+      else if (D.done && D.banked) bits.push('Cashed out ' + T.rarity[D.banked.tier].name);
+      else if (D.banked) bits.push('⛏ ' + D.tunnel.length + ' deep · ' + T.rarity[D.banked.tier].name);
+      else if (!D.done) bits.push('⛏ Digging...');
+    }
     if (p.streak >= 2) bits.push(p.streak + ' in a row!');
     if (lead >= 3) bits.push('Deeper by ' + lead + ' ' + T.words.unit);
     var tag = bits.join(' · ');
@@ -1852,7 +2194,7 @@
       var items = p.log.map(function (l) {
         var R = l.tier >= 0 ? T.rarity[l.tier] : null;
         return '<li><span class="gem" style="background:' + (R ? R.color : '#5a2a2a') + '"></span>' +
-          (R ? esc(l.gen ? l.a : nice(l.a)) : '<span style="opacity:.6">No answer</span>') +
+          (R ? esc(l.gen ? l.a : nice(l.a)) : '<span style="opacity:.6">' + (l.caved ? 'Cave-in' : 'No answer') + '</span>') +
           ' <span style="margin-left:auto;opacity:.8">' + (R ? R.points : 0) + '</span></li>';
       }).join('');
       return '<div class="rcol"><h3 style="color:' + T.colors.players[p.i] + '">' + esc(p.name) + (p === win ? ' 🏆' : '') + '</h3>' +
