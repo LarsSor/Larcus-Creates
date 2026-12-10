@@ -173,9 +173,19 @@ button { cursor: pointer; }
 .qgo { padding: 0 20px; background: #ffcf3f; color: #2a1a0a; --hi: #fff3a0; --lo: #c07010; }
 .qgo:hover { background: #ffdc5f; }
 .qgo:disabled, .qinput:disabled { opacity: .55; cursor: default; }
+/* The "leave by" notch on the clock: past it, you can't make it back before the collapse. */
+.qtimer { position: relative; }
+.qleave { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: #fff;
+  box-shadow: 0 0 6px #ff4a3a; display: none; }
+.qleave::after { content: 'LEAVE'; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+  font-size: 10px; line-height: 12px; letter-spacing: 1px; color: #ffb0a0; }
+.qcash.warn { --edge: #ffb347; }
+.qcash.danger { animation: tremble .18s infinite; --edge: #ff5a4a; }
+@keyframes tremble { 25% { transform: translate(-1px, 1px); } 50% { transform: translate(1px, 0); } 75% { transform: translate(0, -1px); } }
 .qtimer { height: 8px; margin: 10px 4px 0; background: #2a1c12; }
-.qtimer div { height: 100%; width: 100%; background: #ffd23f; }
-.qtimer.low div { background: #ff5a4a; }
+.qtimer > div:not(.qleave) { height: 100%; width: 100%; background: #ffd23f; }
+.qtimer.low > div:not(.qleave) { background: #ff5a4a; }
+.qtimer.late > div:not(.qleave) { background: #ff2a1a; }
 .qresult { min-height: 24px; margin: 0 4px 6px; text-align: center; }
 .qresult b { color: #fff; }
 .qresult .tier { text-transform: uppercase; margin: 0 14px 0 6px; }
@@ -291,6 +301,56 @@ button { cursor: pointer; }
 .item .tag { font-size: 13px; opacity: .75; }
 .item .tag.on { color: #43d17a; opacity: 1; }
 .free { font-size: 13px; opacity: .75; }
+/* Rarity: a coloured edge, and a slow shine on Legendary and Mythic items */
+.shop-items .item[style*="--rar"] { --edge: var(--rar); }
+.shop-items .item.r-common, .shop-items .item.r-rare { --edge: #120c08; }
+.shop-items .item.sel { --edge: #ffd23f; }
+.shop-items .item.on { --edge: #43d17a; }
+.rar { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+.item.r-legendary, .item.r-mythic { background: linear-gradient(120deg, #2c1f14 40%, #4a3520 50%, #2c1f14 60%); background-size: 300% 100%; animation: shine 4s linear infinite; }
+.item.r-mythic { background-image: linear-gradient(120deg, #2c1424 40%, #5a2450 50%, #2c1424 60%); }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+.pick-rar { min-height: 18px; }
+.pick-rar .rar { font-size: 14px; }
+.title-chip { display: inline-block; padding: 2px 8px; color: #ffd23f; background: rgba(0,0,0,.35); font-size: 14px; min-height: 22px; margin: 20px 0; }
+.big-chip { margin: 4px 0; font-size: 18px; }
+.big-chip:empty { display: none; }
+.pick-prog { position: relative; width: 80%; height: 18px; margin: 6px auto; background: #120c08; box-shadow: 0 0 0 2px #6b4a2b; }
+.pick-prog > div { height: 100%; background: linear-gradient(90deg, #a8780e, #ffd23f); }
+.pick-prog span { position: absolute; inset: 0; font-size: 12px; line-height: 18px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.ptitle { font-size: 12px; color: #ffd23f; opacity: .85; min-height: 0; text-transform: uppercase; letter-spacing: 1px; }
+.ptitle:empty { display: none; }
 @media (max-width: 800px) {
   .shop-body { grid-template-columns: 1fr; }
 }
+
+/* ---- Ranked ---- */
+.big.ranked { background: #7a4fd0; color: #fff; --hi: #c9a8ff; --lo: #3a2070; }
+.big.ranked:hover { background: #8d63e6; }
+.ranked-box { display: flex; gap: 12px; align-items: stretch; margin: 10px 0; }
+.ranked-go { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.ranked-go .hint { margin: 0; font-size: 13px; }
+.rank-card { flex: 1; padding: 8px 12px; background: #1d130c; border: 2px solid #3a2a1c; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.rc-name { font-size: 20px; }
+.rc-sub, .rr-sub { font-size: 13px; opacity: .75; }
+.rank-badge { display: inline-flex; align-items: center; gap: 7px; color: var(--rc); font-weight: 600; }
+.rank-badge i { width: 11px; height: 11px; background: var(--rc); transform: rotate(45deg); box-shadow: 0 0 6px var(--rc); }
+.rank-bar { height: 6px; background: #2a1c12; margin: 4px 0; }
+.rank-bar div { height: 100%; background: var(--rc); }
+.rank-result { margin: 10px 0; padding: 10px 14px; background: #1d130c; border: 2px solid #3a2a1c; text-align: center; }
+.rr-top { font-size: 13px; opacity: .8; margin-bottom: 6px; }
+.rr-main { font-size: 20px; }
+.promo { font-size: 22px; color: #ffd23f; }
+.demo { font-size: 20px; color: #ff8a7a; }
+.delta.up { color: #6be07a; font-weight: 600; }
+.delta.down { color: #ff6a6a; font-weight: 600; }
+.casual-title { margin: 14px 0 2px; padding-top: 10px; border-top: 2px solid #2a1c12; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; opacity: .6; text-align: center; }
+/* Matchmaking, before the countdown */
+.ai-note { font-size: 11px !important; opacity: .5; }
+.mm { text-align: center; padding: 22px 34px; background: rgba(20,12,8,.92); border: 3px solid #3a2a1c; min-width: 320px; }
+.mm .mm-title { font-size: 26px; color: #f4ead8; }
+.mm .mm-sub { margin-top: 8px; font-size: 15px; opacity: .8; }
+.mm .mm-vs { margin-top: 10px; font-size: 22px; }
+.mm .dots i { display: inline-block; animation: mmdot 1s infinite; }
+.mm .dots i:nth-child(2) { animation-delay: .2s; } .mm .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes mmdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }

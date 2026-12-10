@@ -20,11 +20,20 @@
         <h1 id="title" class="sr-only">MINED</h1>
         <canvas id="logo" aria-hidden="true"></canvas>
         <p id="tagline" class="tagline"></p>
+        <div class="ranked-box">
+          <div id="menu-rank" class="rank-card"></div>
+          <div class="ranked-go">
+            <button id="ranked" class="big ranked">Play Ranked</button>
+            <div class="hint">7 prompts · Dig deeper · a rival at your rank</div>
+            <div class="hint ai-note">When few players are online, you'll face AI miners.</div>
+          </div>
+        </div>
+        <div class="casual-title">Casual</div>
 
         <div class="opt">
           <label>Opponent</label>
           <div class="group" data-group="opponent">
-            <button data-value="bot" class="sel">vs Bot</button>
+            <button data-value="bot" class="sel">Online 1v1</button>
             <button data-value="local">vs Friend (same screen)</button>
           </div>
         </div>
@@ -61,14 +70,6 @@
           </div>
         </div>
 
-        <div class="opt" id="opt-bot">
-          <label>Bot level</label>
-          <div class="group" data-group="difficulty">
-            <button data-value="easy">Easy</button>
-            <button data-value="normal" class="sel">Normal</button>
-            <button data-value="hard">Hard</button>
-          </div>
-        </div>
 
         <div class="opt names">
           <label>Names</label>
@@ -82,6 +83,7 @@
         <p class="press">Press Enter</p>
         <p class="hint" id="controls-hint"></p>
         <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
+        <button class="small music-toggle" title="Music on/off">Music: on</button>
       </div>
     </section>
 
@@ -93,12 +95,14 @@
       <div class="hud">
         <div class="pcard p0" id="card0">
           <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
+          <div class="ptitle"></div>
           <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
           <div class="ptag"></div>
         </div>
         <div id="qtop" class="qtop"></div>
         <div class="pcard p1" id="card1">
           <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
+          <div class="ptitle"></div>
           <div class="pc-sub"><span class="pdepth"></span><span class="player-layer"></span></div>
           <div class="ptag"></div>
         </div>
@@ -108,14 +112,16 @@
         <div class="hud-btns">
           <button id="quit" class="small">Menu</button>
           <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
+          <button class="small music-toggle" title="Music on/off">Music: on</button>
         </div>
       </div>
 
-      <div id="countdown" class="overlay hidden"><span id="countdown-num">3</span></div>
+      <div id="countdown" class="overlay hidden"><div id="matchmaking" class="mm hidden"></div><span id="countdown-num">3</span></div>
       <div id="results" class="overlay hidden">
         <div class="results-card">
           <h2 id="winner">Winner!</h2>
           <div id="result-cols" class="result-cols"></div>
+          <div id="rank-result" class="rank-result hidden"></div>
           <div id="haul" class="haul"></div>
           <div class="row">
             <button id="again" class="big">Play again</button>
@@ -138,8 +144,11 @@
           <div class="shop-left">
             <canvas id="rig-preview" aria-label="Your miner"></canvas>
             <div id="pick-name" class="pick-name"></div>
+            <div id="pick-rar" class="pick-rar"></div>
+            <div id="pick-title" class="title-chip big-chip"></div>
             <div id="pick-desc" class="pick-desc"></div>
             <button id="pick-buy" class="big hidden">Buy</button>
+            <div id="pick-prog" class="pick-prog hidden"><div></div><span></span></div>
             <div id="pick-note" class="pick-note"></div>
             <div class="smelter">
               <label>Smelter</label>
@@ -149,7 +158,7 @@
           <div class="shop-right">
             <div id="shop-tabs" class="tabs"></div>
             <div id="shop-items" class="shop-items"></div>
-            <p class="hint left">Every answer you give earns one ore of its rarity. Beat the bot or finish the Daily 7 for bonus ore.</p>
+            <p class="hint left">Every answer you give earns one ore of its rarity. Beat your rival, rank up in Ranked, or finish the Daily 7 for bonus ore. The finest gear takes days of digging.</p>
           </div>
         </div>
       </div>
@@ -168,9 +177,11 @@
   <script src="js/banks/index.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/cosmetics.js"></script>
+  <script src="js/ranked.js"></script>
   <script src="js/font.js"></script>
   <script src="js/pixel.js"></script>
   <script src="js/sfx.js"></script>
+  <script src="js/music.js"></script>
   <script src="js/title.js"></script>
   <script src="js/game.js"></script>
   <script src="js/shop.js"></script>

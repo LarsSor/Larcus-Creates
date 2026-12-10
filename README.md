@@ -3,7 +3,7 @@
 ## MINED (first game)
 
 A 1v1 "name something rare" race to the bottom of the world, in chunky 8-bit pixel art.
-You and your opponent (a bot, or a friend on the same screen) each ride a rustic mine cage
+You and your opponent (an online rival, or a friend on the same screen) each ride a rustic mine cage
 down your own shaft, side by side. Your cage stays put on screen and the world flies past,
 through ten layers: topsoil, fossil beds full of giant bones, a glowworm grotto, a forest of
 giant glowing mushrooms, frozen ice caves, a crystal geode, a buried lost city, magma veins,
@@ -12,20 +12,35 @@ a dragon's hoard of gold, and finally a starfall abyss.
 **How a round works: dig deeper.** A prompt appears, like *Name a flavour of ice cream*.
 Your miner steps out of the cage and digs a tunnel into the shaft wall. Veins of every
 rarity wait in the rock along its path, glinting: Coal close by, then Copper, Silver, Gold,
-and Diamond furthest in. Each answer digs straight through to the vein of its rarity, so a
-rarer answer literally takes you further. Then you choose:
+and Diamond furthest in and deepest. The tunnel slopes down from vein to vein, winding
+under boulders, so a rarer answer literally takes you further and deeper. Gold and Diamond
+veins sit in open caverns that burst open when you break through, and a cave-in leaves a
+rubble-filled wrong turn behind. Then you choose:
 
 - **Dig deeper:** your next answer must be **rarer** than the one you've banked.
-- **Cash out** (the button, or Enter on an empty box): carry your vein back to the cage.
+- **Cash out** (the button): haul your vein back to the cage. Enter on an empty box does nothing.
 
-If a dig isn't rarer, isn't in the mine, repeats an answer, or hits an answer your opponent
-already dug ("mined out"), the tunnel **caves in** and you lose what you banked. Only your
+**Get out before it comes down.** When the round's clock runs out, the mine collapses.
+Cashing out means hauling your ore back to the cage, and that takes longer the deeper you
+are (Coal about a second, Gold about three and a half). It only counts once you're back in
+the cage. Near the end the roof starts coming down at the far end of your tunnel and sweeps
+towards the shaft, reaching it just as the clock hits zero, a little faster than you can haul
+ore. If it reaches you, you're **caught**: the blast throws you back into your cage, the bag
+bursts and the ore is buried (a few gems stay glinting in the rubble). A **LEAVE** notch on the clock shows the last moment you can set off and make
+it. The deeper you are, the more the screen trembles; as you get close to that notch, rock
+falls, props crack, lanterns gutter, tremors jolt the shaft, your heartbeat kicks in and the
+edges of the screen pulse red.
+
+An answer of the **same** rarity as your vein just leaves you where you are (the clock keeps
+running). An answer that isn't in the mine is never a cave-in: you just keep guessing ("Did you
+mean...?" helps with typos and half-answers, and "bald" counts for "Bald cat" when the
+prompt is about cats). If a dig is less rare, repeats a less rare answer, or hits an
+answer your opponent already dug ("mined out"), the tunnel **caves in** and you lose what you banked. Only your
 deepest answer counts, so leading with a common answer on purpose gains you nothing: say
 your best answer first, then decide whether to risk it. The further in you are, the
 creakier it gets: timber frames, lanterns, cracks, falling dust and pebbles. A cave-in
 brings the roof down from the far end back to the shaft while your miner runs for it. Diamond is as deep as it goes, so you cash
-out automatically. Before your first vein, an answer that isn't in the mine costs nothing:
-just try again ("Did you mean...?" helps with typos at any time).
+out automatically.
 
 Your cashed-out answer scores points and drops your cage:
 
@@ -51,7 +66,8 @@ two miners in the middle.
 - **Match length:** Daily 7 (the same 7 prompts for everyone today), or 8, 12 or 20 prompts.
 - **Topics:** mixed, or one of Food & Drink, Animals & Nature, Places, Pop Culture, Sport,
   Everyday Stuff, Science & History.
-- **Opponents:** a bot (easy / normal / hard) or a friend on the same screen (you take turns;
+- **Opponents:** **Online 1v1** (a rival matched to your level; when few players are online
+  that's an AI miner, and the menu says so) or a friend on the same screen (you take turns;
   Player 1's answer stays hidden until Player 2 has answered).
 - **Typing is forgiving:** case, accents, plurals, "the", "&" and small typos are all fine,
   and many answers have aliases (e.g. "sausage dog" counts as dachshund).
@@ -59,17 +75,49 @@ two miners in the middle.
 - **Your mouse is a lantern.** Move it around to light up the dark caves.
 - **A new map every match.** The depth gauge on the right shows both explorers.
 
+### Ranked
+
+**Play Ranked** (top of the menu) is always the same format: 7 prompts, Dig deeper, mixed
+topics, against a rival at your rank. Your rating goes up when you win and down when you
+lose: more for beating a stronger rival or winning by a lot, less for a narrow win. The
+first 5 games are **placement** games, then you get a rank:
+
+Coal III, II, I → Copper → Silver → Gold → Diamond (each III, II, I, 100 rating apart) → **Obsidian**.
+
+Everyone starts at 1000 (Copper II). Reaching a rank for the first time pays out ore, and
+ranked matches earn the normal haul too. Leaving a ranked match early counts as a loss.
+For now your rival is an AI miner that plays like a player of its rating (it's sharper, greedier
+and better at timing its escape the higher you go). `Ranked.findOpponent()` in
+`js/ranked.js` is the one place to swap in real players later, e.g. racing a recorded run
+of someone near your rating on the same prompts. Your rank is saved on this device.
+
 ### The Trading Post (cosmetics)
 
 Every answer you give earns one ore of its rarity: Coal, Copper, Silver, Gold or Diamond.
-Beating the bot earns a bonus ore (Copper on Easy, Silver on Normal, Gold on Hard), and your
+Beating your rival earns a bonus ore (Copper, Silver or Gold, the stronger the rival), and your
 first Daily 7 of the day earns a Gold. You start with a small stash.
 
 Spend ores in the **Trading Post** (from the menu or the results screen) on hats, faces,
 outfits, cages, pets, trails left behind as you ride down, and flags. Click an item to try
 it on in the live preview before you buy. The smelter turns 4 of an ore into 1 of the next,
-so even Diamond items are within reach. The bot dresses up at random. Your ores and items
-are saved in your browser on this device.
+so even Diamond items are within reach. Rivals dress up at random, mostly in everyday gear.
+Your ores, items and rank are saved in your browser on this device.
+
+There are 88 items in all, plus **Titles** shown under your name on your player card. Each item
+has a rarity, set by its price in Diamonds (with the smelter's 4-to-1 rate):
+
+| Rarity | Worth | Takes about |
+|---|---|---|
+| Common / Rare | under 1.5 Diamonds | a few matches |
+| Epic | up to 10 Diamonds | an evening |
+| Legendary | 12–90 Diamonds | days of digging |
+| Mythic | 110–160 Diamonds | a week or more |
+
+The top gear is animated: glowing helmets, a Halo, a Crown of Embers, the rainbow Starfall
+Crown, a scanning Laser Visor, shimmering Molten, Aurora and Galaxy outfits, Magma, Void and
+Sunforged cages that pulse with rising motes, a Phoenix and a Crystal Dragon, and ember, coin,
+ghostfire, lightning and starfield trails. Pick an item you can't afford yet and a bar shows how
+far along you are, counting the lower ores you could smelt up.
 
 ### Run it
 
@@ -90,12 +138,14 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `tools/build_banks.py` | Builds `js/banks/`: extra answers for the prompts above, plus new prompts like *Name a footballer who has played for Liverpool*. Run `python tools/build_banks.py`. |
 | `js/theme.js` | The mining theme: pixel size, drop distance and speed, darkness, lantern size, layers, minerals, creatures, colours. Copy it to make a new theme. |
 | `js/cosmetics.js` | The Trading Post catalogue (every item, its pixel sprite and price) and your saved ores. |
+| `js/ranked.js` | Ranked: rating maths, rank names, placement, rank-up rewards, and who you play. |
 | `js/shop.js` | The Trading Post screen: live preview, try-on, buying, smelter. |
 | `js/font.js` | The two bitmap fonts (3x5 and 5x7), drawn as rows of `#`. |
 | `js/pixel.js` | Draws pixel text with those fonts and makes sprites. |
 | `js/sfx.js` | Chiptune sound engine (Web Audio, no files) and the Sound on/off buttons. |
+| `js/music.js` | Background chiptune: "Lantern Light" (menu), "Deep Shaft" (rounds, builds up as the clock runs down) and "Trading Post" (shop), plus the Music on/off buttons. |
 | `js/title.js` | The animated title screen background and the gold MINED logo. |
-| `js/game.js` | Pixel-art world generator, game rules, the bot, lighting and all drawing. |
+| `js/game.js` | Pixel-art world generator, game rules, the AI rivals, lighting and all drawing. |
 | `tools/make_font.py` | Turns the 5x7 font in `js/font.js` into `css/pixel-font.css`. Run `python tools/make_font.py` after changing the font. |
 | `.github/workflows/pages.yml` | Publishes the game to GitHub Pages when something is merged into `main`. |
 

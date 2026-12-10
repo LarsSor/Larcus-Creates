@@ -98,6 +98,12 @@
       for (var k = 0; k < 6; k++) Chip.noise(0.1, 0.08, 0.3 + k * 0.18, 500);   // ...and the rocks
     },
     creak: function () { Chip.tone(70 + Math.random() * 30, 0.45, 'sawtooth', 0.012, 0, 50); },
+    heart: function () { Chip.tone(62, 0.11, 'sine', 0.16, 0, 40); Chip.tone(58, 0.1, 'sine', 0.11, 0.17, 38); },
+    // Scurrying back with the loot: a cheeky run-off tune, pattering feet, a ka-ching at the cage.
+    scurry: function () { Chip.play([12, 16, 19, 24, 19, 24, 28, 31], 0.045, 'square', 0.028); Chip.play([0, null, 7, null, 12, null, 7, null], 0.045, 'triangle', 0.05); },
+    step: function (k) { Chip.tone(k ? 520 : 440, 0.03, 'square', 0.012); Chip.noise(0.03, 0.03, 0, k ? 3000 : 2200, 'highpass'); },
+    kaching: function () { Chip.play([24, 31, 36], 0.05, 'square', 0.032); Chip.noise(0.2, 0.025, 0.1, 7000, 'highpass'); Chip.tone(1568, 0.4, 'triangle', 0.03, 0.15); },
+    jolt: function () { Chip.thud(); Chip.noise(0.7, 0.05, 0.05, 300); Chip.tone(95, 0.5, 'sawtooth', 0.016, 0, 45); },
     lever: function () { Chip.tone(196, 0.05, 'square', 0.03); Chip.noise(0.09, 0.07, 0.07, 500); Chip.tone(98, 0.12, 'triangle', 0.08, 0.07, 60); },
     rumble: function (secs) { Chip.noise(secs, 0.018, 0, 220); Chip.tone(55, secs, 'triangle', 0.035, 0, 40); },
     // A rising run of notes: the rarer the answer, the longer and higher it goes.
@@ -127,16 +133,16 @@
   });
   function refreshMenu() {
     var local = settings.opponent === 'local';
-    $('#opt-bot').classList.toggle('hidden', local);
     $('#name2').classList.toggle('hidden', !local);
     $('#opt-topic').classList.toggle('hidden', settings.match.indexOf('daily') === 0);
     $('#controls-hint').textContent = local
       ? 'Take turns typing one answer per prompt (no peeking!). Your mouse is a lantern.'
-      : 'Type one answer per prompt and press Enter. Move your mouse to shine your lantern into the dark.';
+      : 'Play a rival at your level. Type answers and press Enter; your mouse is a lantern. When few players are online, you\'ll face AI miners.';
   }
   refreshMenu();
   $('#start').addEventListener('click', startMatch);
-  $('#again').addEventListener('click', startMatch);
+  $('#again').addEventListener('click', function () { startMatch({ ranked: lastRanked }); });
+  $('#ranked').addEventListener('click', function () { startMatch({ ranked: true }); });
   $('#to-menu').addEventListener('click', toMenu);
   $('#quit').addEventListener('click', toMenu);
 
@@ -145,7 +151,23 @@
     $('#' + id).classList.add('active');
     document.dispatchEvent(new CustomEvent('mined:screen', { detail: id }));
   }
-  function toMenu() { match = null; show('menu'); }
+  function toMenu() {
+    // Walking out of a ranked match counts as a loss.
+    if (match && match.ranked && !match.ranked.done) { match.ranked.done = true; window.Ranked.record('forfeit', 0, match.ranked.opp); }
+    match = null; show('menu');
+  }
+  // Your rank on the menu.
+  function renderRank() {
+    var R = window.Ranked, box = $('#menu-rank'); if (!R || !box) return;
+    var st = R.state(), k = R.rankOf(st.rating);
+    box.innerHTML = st.games < R.PLACEMENT
+      ? '<div class="rc-name">Unranked</div><div class="rc-sub">' + (R.PLACEMENT - st.games) + ' placement game' + (R.PLACEMENT - st.games === 1 ? '' : 's') + ' left to reveal your rank</div>'
+      : '<div class="rc-name">' + R.badge(st.rating) + '</div>' +
+        '<div class="rank-bar" style="--rc:' + k.color + '"><div style="width:' + Math.round(k.progress * 100) + '%"></div></div>' +
+        '<div class="rc-sub">' + st.rating + ' rating · ' + st.wins + 'W ' + st.losses + 'L' + (st.ties ? ' ' + st.ties + 'T' : '') + '</div>';
+  }
+  document.addEventListener('mined:screen', function (e) { if (e.detail === 'menu') renderRank(); });
+  renderRank();
   // The Trading Post (js/shop.js) opens from the menu and the results.
   window.MinedGame = { show: show, leave: function () { match = null; } };
 
@@ -226,6 +248,20 @@
         if (d <= max && d < bd) { bd = d; hit = pr.keys[n][1]; }
         else if (d <= nearMax && d < bn) { bn = d; near = pr.keys[n][1]; }
       }
+    }
+    if (!hit && !near && flat.length >= 3) {
+      // "bald" for "Bald cat" when the prompt is about cats: the prompt's own words are optional.
+      // Otherwise, if your words sit inside a longer answer, suggest it.
+      var qw = {}, best = null;
+      norm(pr.q).split(' ').forEach(function (w) { if (w.length >= 3) { qw[w] = 1; qw[/s$/.test(w) ? w.slice(0, -1) : w + 's'] = 1; } });
+      for (var key in pr.map) {
+        var ws = key.split(' ');
+        if (ws.length < 2) continue;
+        var core = ws.filter(function (w) { return !qw[w]; });
+        if (core.length && core.length < ws.length && core.join('') === flat) { hit = pr.map[key]; break; }
+        if ((' ' + key + ' ').indexOf(' ' + k + ' ') >= 0 && (!best || key.length < best.length)) best = key;
+      }
+      if (!hit && best) near = pr.map[best];
     }
     return hit ? { tier: hit.tier, name: hit.name, gen: hit.gen, typed: typed } : { tier: -1, typed: typed, near: near };
   }
@@ -854,24 +890,54 @@
     normal: { odds: [20, 30, 27, 15, 8],  blank: 0.06, min: 4, max: 9 },
     hard:   { odds: [8, 17, 30, 27, 18],  blank: 0.03, min: 3, max: 7 }
   };
-  var match = null, ui = null;
+  var MARGIN = { easy: [-1.2, 1.4], normal: [-0.5, 1.6], hard: [0.7, 1.6] };
+  // How a bot plays: from the menu's level, or (in ranked) from its rating.
+  function botProfile() {
+    if (match && match.bot) return match.bot;
+    var d = settings.difficulty, b = BOT[d];
+    return { odds: b.odds, blank: b.blank, min: b.min, max: b.max, push: PUSH[d], skill: SKILL[d], margin: MARGIN[d], beat: d === 'hard' ? 3 : d === 'normal' ? 2 : 1 };
+  }
+  // A ranked bot plays like a player of its rating: blended between the levels, and past Hard at the top.
+  function ratedBot(r) {
+    var A = [
+      { r: 700, b: BOT.easy, push: PUSH.easy, skill: SKILL.easy, margin: MARGIN.easy },
+      { r: 1100, b: BOT.normal, push: PUSH.normal, skill: SKILL.normal, margin: MARGIN.normal },
+      { r: 1500, b: BOT.hard, push: PUSH.hard, skill: SKILL.hard, margin: MARGIN.hard },
+      { r: 2000, b: { odds: [3, 10, 25, 32, 30], blank: 0.01, min: 2.5, max: 5.5 }, push: [0.75, 0.62, 0.48, 0.3], skill: 0.82, margin: [0.8, 1.4] }
+    ];
+    var i = 0; while (i < A.length - 2 && r > A[i + 1].r) i++;
+    var lo = A[i], hi = A[i + 1], k = clamp((r - lo.r) / (hi.r - lo.r), 0, 1);
+    var mix = function (a, b) { return a + (b - a) * k; }, mixA = function (a, b) { return a.map(function (v, j) { return mix(v, b[j]); }); };
+    return { odds: mixA(lo.b.odds, hi.b.odds), blank: mix(lo.b.blank, hi.b.blank), min: mix(lo.b.min, hi.b.min), max: mix(lo.b.max, hi.b.max),
+      push: mixA(lo.push, hi.push), skill: mix(lo.skill, hi.skill), margin: mixA(lo.margin, hi.margin), beat: r >= 1500 ? 3 : r >= 1100 ? 2 : 1 };
+  }
+  var match = null, ui = null, lastRanked = false;
   var camX = 0, camY = 0;
 
-  function startMatch() {
-    var parts = settings.match.split('-');
-    var local = settings.opponent === 'local', daily = parts[0] === 'daily';
+  function startMatch(opts) {
+    var ranked = !!(opts && opts.ranked === true);
+    lastRanked = ranked;
+    var parts = ranked ? ['count', '7'] : settings.match.split('-');
+    var local = !ranked && settings.opponent === 'local', daily = !ranked && parts[0] === 'daily';
     world = makeWorld((Math.random() * 1e9) | 0);
     tiles.clear();
     match = {
       id: Math.random(), local: local,
       count: +parts[1] || 12, ri: 0, round: null, daily: daily,
-      deck: daily ? dailyDeck(today()) : makeDeck(settings.category),
+      deck: daily ? dailyDeck(today()) : makeDeck(ranked ? 'mixed' : settings.category),
       state: 'countdown',
       startAt: 0, endAt: 0, shake: 0,
       players: [], fx: [], pops: [], shows: [], flash: 0, streaks: [], banner: null, t: 0
     };
     var n1 = $('#name1').value.trim() || 'Player 1';
-    var n2 = local ? ($('#name2').value.trim() || 'Player 2') : ('Bot (' + settings.difficulty + ')');
+    var n2 = local ? ($('#name2').value.trim() || 'Player 2') : '';
+    if (!local) {   // a rival near your rating (an AI miner when nobody else is around)
+      var opp = window.Ranked.findOpponent();
+      match.opp = opp;
+      match.bot = ratedBot(opp.rating);
+      n2 = opp.name;
+      if (ranked) match.ranked = { opp: opp, done: false };
+    }
     match.players.push(makePlayer(0, n1, false));
     match.players.push(makePlayer(1, n2, !local));
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
@@ -908,6 +974,7 @@
       var card = $('#card' + p.i);
       card.classList.remove('flash-ok', 'flash-bad');
       card.querySelector('.pname').textContent = p.name;
+      card.querySelector('.ptitle').textContent = p.look.title && p.look.title.text || '';
       p.card = {
         root: card, score: card.querySelector('.pscore'), depth: card.querySelector('.pdepth'),
         layer: card.querySelector('.player-layer'), tag: card.querySelector('.ptag')
@@ -939,10 +1006,9 @@
       if (!r || r.reveal) return;
       var p = activePlayer();
       if (p.isBot) return;
-      // An empty box: cash out if you've banked something; otherwise it's just a stray Enter.
-      if (!norm(ui.input.value) && r.dig[p.i].banked && !classic()) { cashOut(p); return; }
+      // An empty box is just a stray Enter: it never ends your dig.
       if (!norm(ui.input.value)) {
-        ui.result.innerHTML = '<span class="wait">Type an answer first!</span>';
+        ui.result.innerHTML = r.dig[p.i].banked && !classic() ? '<span class="wait">Type something rarer, or hit Cash out.</span>' : '<span class="wait">Type an answer first!</span>';
         ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
         try { ui.input.focus(); } catch (e2) { /* ignore */ }
         return;
@@ -957,9 +1023,29 @@
   }
 
   function countdown() {
-    var ov = $('#countdown'), num = $('#countdown-num'), id = match.id, n = 3;
+    var ov = $('#countdown'), num = $('#countdown-num'), mm = $('#matchmaking'), id = match.id, n = 3;
     ov.classList.remove('hidden');
-    (function step() {
+    if (!match.local && match.opp && mm) {
+      // Matchmaking: look for a rival, then show who you got.
+      var o = match.opp, R = window.Ranked;
+      num.style.display = 'none'; mm.classList.remove('hidden');
+      var nm = match.players[1].card && match.players[1].card.root.querySelector('.pname');
+      if (nm) nm.textContent = 'Searching...';
+      mm.innerHTML = '<div class="mm-title">Finding a rival<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><div class="mm-sub">' +
+        (match.ranked ? 'Ranked · ' + (R.placing() ? 'placement' : R.rankOf(R.state().rating).name) : 'Online 1v1') + '</div>';
+      setTimeout(function () {
+        if (!match || match.id !== id) return;
+        if (nm) nm.textContent = o.name;
+        mm.innerHTML = '<div class="mm-title">Rival found!</div><div class="mm-vs">' + esc(o.name) + ' ' + R.badge(o.rating) + '</div>';
+        Chip.good();
+        setTimeout(function () {
+          if (!match || match.id !== id) return;
+          mm.classList.add('hidden'); num.style.display = '';
+          step();
+        }, 1300);
+      }, 900 + Math.random() * 1700);
+    } else { if (mm) mm.classList.add('hidden'); num.style.display = ''; setTimeout(step, 0); }
+    function step() {
       if (!match || match.id !== id) { ov.classList.add('hidden'); return; }
       num.textContent = n > 0 ? n : T.words.go;
       num.style.animation = 'none'; void num.offsetWidth; num.style.animation = '';
@@ -970,7 +1056,7 @@
         match.state = 'playing';
         startRound();
       }
-    })();
+    }
   }
 
   function audible(p) { return !p.isBot || match.local; }
@@ -985,7 +1071,7 @@
   }
 
   function botAnswer(pr) {
-    var d = BOT[settings.difficulty];
+    var d = botProfile();
     if (Math.random() < d.blank) return '';
     var r = Math.random() * 100, t = 0;
     while (t < 4 && (r -= d.odds[t]) > 0) t++;
@@ -1001,7 +1087,7 @@
       setTimeout(finish, 2000);
       return;
     }
-    var pr = match.deck(match.ri), now = performance.now(), d = BOT[settings.difficulty];
+    var pr = match.deck(match.ri), now = performance.now(), d = botProfile();
     if (pr.bankOnly && !pr.bank) {  // its answers haven't arrived yet
       var file = window.BANK_FILES[pr.q];
       if (bankState[file] !== 'failed' && now - (match.waitSince || (match.waitSince = now)) < 8000) {
@@ -1031,7 +1117,7 @@
     ui.card.className = 'qcard p' + p.i;
     void ui.card.offsetWidth; ui.card.classList.add('enter');
     for (var k = 0; k < ui.steps.length; k++) ui.steps[k].classList.toggle('now', k === match.ri - 1);
-    ui.prog.textContent = (match.daily ? 'Daily ' : 'Prompt ') + match.ri + ' of ' + match.count + ' · ' + r.pr.cat + (match.local ? ' · ' + p.name + "'s turn" : '');
+    ui.prog.textContent = (match.ranked ? 'Ranked · Prompt ' : match.daily ? 'Daily ' : 'Prompt ') + match.ri + ' of ' + match.count + ' · ' + r.pr.cat + (match.local ? ' · ' + p.name + "'s turn" : '');
     ui.text.textContent = r.pr.q;
     ui.input.value = ''; ui.input.disabled = false; ui.go.disabled = false;
     ui.cash.classList.add('hidden');
@@ -1068,10 +1154,38 @@
   // furthest in. An answer digs straight through to its own vein, so going deeper
   // literally means going further. STR is the gap between veins (fits the screen).
   var COLLAPSE = 1.3;             // seconds for a cave-in to run from the end back to the shaft
+  var SWEEP = 1.5;                // the end-of-round collapse travels this much faster than you can haul ore
+  function cdur(tn) { return (tn.sweep || COLLAPSE) * 1000; }
   function veinGap() { return clamp(Math.floor((PW / 2 - Math.abs(SHAFT_X[0]) - SHW - 16) / 5), 14, 34); }
   function veinU(tn, tier) { return (tier + 1) * tn.str; }
-  function newDig() { return { tunnel: [], banked: null, done: false, busyUntil: 0, started: false, caved: null }; }
-  function classic() { return settings.rules === 'classic'; }
+  // The tunnel slopes DOWN as it goes: a flat stretch at each vein, a ramp between,
+  // and a little wander so no two tunnels look alike. fl[u] = how far below the
+  // mouth the floor is, u pixels in. Rarer veins are further in AND deeper.
+  function shapeTunnel(tn) {
+    var str = tn.str, n = str * 5 + 24, fl = new Array(n), base = 0, ramps = [];
+    for (var k = 0; k < 5; k++) {
+      var d = Math.round((str * 0.42 + 4) * (0.75 + hash(k, tn.seed, 41) * 0.5) * (k === 0 ? 0.5 : 1));
+      var a = k * str + str * (0.1 + hash(k, tn.seed, 42) * 0.1); if (k === 0) a = Math.max(a, 9);
+      ramps.push({ a: a, b: Math.min(k * str + str * 0.88, a + str * (0.68 + hash(k, tn.seed, 43) * 0.1)), d: d, from: base });
+      base += d;
+    }
+    for (var u = 0; u < n; u++) {
+      var y = 0;
+      ramps.forEach(function (r) { var q = clamp((u - r.a) / (r.b - r.a), 0, 1); y += r.d * q * q * (3 - 2 * q); });
+      if (u > 6) y += Math.sin(u * 0.23 + tn.seed % 11) * 1.3 + Math.sin(u * 0.61 + tn.seed % 5) * 0.6;
+      fl[u] = Math.round(y);
+    }
+    tn.fl = fl; tn.ramps = ramps; tn.deep = base + 30; tn.cavs = [];
+  }
+  function footY(tn, u) { return tn.y + tn.fl[clamp(Math.round(u), 0, tn.fl.length - 1)]; }
+  function newDig() { return { tunnel: [], banked: null, done: false, leaving: false, busyUntil: 0, started: false, caved: null }; }
+  // Seconds it would take to get back to the cage from where you are (or are digging to).
+  function escSecs(p, D, now) {
+    var tn = p.tn; if (!tn) return 0;
+    var dist = (D.leaving ? p.mx : Math.max(p.mx, SHW + tn.goal - 4)) - SHW + 3;
+    return Math.max(0, dist) / (tn.str * T.dig.carryPace) + Math.max(0, D.busyUntil - now) / 1000;
+  }
+  function classic() { return settings.rules === 'classic' && !(match && match.ranked); }   // ranked is always Dig deeper
 
   // The miner hops out of the cage and faces the wall, pickaxe ready.
   function startDigging(p) {
@@ -1080,8 +1194,11 @@
     D.started = true;
     var tn = { si: p.i, y: cageY(p), len: 0, goal: 0, speed: 0, str: veinGap(), banked: -1, taken: false, active: true,
       caved: false, caveAt: 0, digs: 0, chunks: [], seed: Math.floor(Math.random() * 1e6) };
+    shapeTunnel(tn);
     world.tunnels.push(tn);
-    p.tn = tn; p.mOut = true; p.mx = 0; p.mBack = false; p.mFast = false; p.carry = -1;
+    p.tn = tn; p.mOut = true; p.mx = 0; p.mBack = false; p.mFast = false; p.carry = -1; p.hitDone = false; p.fling = null; p.flingY = 0;
+    // How much spare time the bot likes when it heads out. Easy and Normal sometimes cut it too fine.
+    var bm = botProfile().margin; p.botMargin = rand(bm[0], bm[1]);
   }
   function faceX(tn) { return SHAFT_X[tn.si] + (tn.si === 0 ? -1 : 1) * (SHW + tn.goal); }
 
@@ -1090,7 +1207,7 @@
     var r = match && match.round;
     if (!r || r.reveal || match.state !== 'playing') return;
     var D = r.dig[p.i];
-    if (D.done || !D.started) return;
+    if (D.done || D.leaving || !D.started || (p.tn && p.tn.caved)) return;
     if (!p.isBot && activePlayer() !== p) return;
     var now = performance.now(), id = match.id;
     if (now < D.busyUntil) {   // still swinging at the last one: dig this next
@@ -1100,12 +1217,14 @@
     var res = judge(r.pr, text), top = D.banked ? D.banked.tier : -1;
     if (res.empty) { if (p.isBot) timeUp(p); return; }
     if (res.tier < 0) {
-      // Not in the mine. Before your first vein (or for a near-miss typo) you just try again.
-      if (!p.isBot && (res.near || top < 0)) { retry(p, res); return; }
-      return caveIn(p, res, 'notmine');
+      // Not in the mine: never a cave-in, just keep guessing.
+      if (!p.isBot) { retry(p, res); return; }
+      if (D.banked) botPlan(p); else timeUp(p);
+      return;
     }
     var mine = function (a) { return a.name === res.name; };
     if (r.dig[1 - p.i].tunnel.some(mine)) return caveIn(p, res, 'minedout');
+    if (res.tier === top) return stay(p, res);   // same rarity as your vein: nothing gained, nothing lost (but the clock runs)
     if (D.tunnel.some(mine)) return caveIn(p, res, 'again');
     if (res.tier <= top) return caveIn(p, res, 'notrarer');
     // A good dig: the tunnel pushes on and a new vein shows at the end.
@@ -1118,8 +1237,15 @@
     setTimeout(function () {
       if (!match || match.id !== id) return;
       tn.banked = res.tier;
-      burst(faceX(tn), tn.y - 9, R.color, 8 + res.tier * 7, 34);
-      popAt(faceX(tn), tn.y - 24, R.name + '!', R.color);
+      var vy = footY(tn, target);
+      if (res.tier >= 3) {   // the pick breaks through into an open cavern
+        tn.cavs.push({ tier: res.tier, u: target, at: performance.now() });
+        burst(faceX(tn), vy - 12, '#8a7560', 30, 70);
+        if (p.i === 0 || match.local) match.shake = Math.max(match.shake || 0, 0.35);
+        if (audible(p)) { Chip.thud(); Sfx.rumble(0.8); }
+      }
+      burst(faceX(tn), vy - 9, R.color, 8 + res.tier * 7, 34);
+      popAt(faceX(tn), vy - 24, R.name + '!', R.color);
       if (audible(p)) Sfx.vein(res.tier);
     }, digSecs * 1000);
     if (!p.isBot) {
@@ -1131,6 +1257,17 @@
     }
     if (last) setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, digSecs * 1000 + 350);
     else if (p.isBot) botPlan(p);
+  }
+
+  // The same rarity as the vein you're at: you stay where you are.
+  function stay(p, res) {
+    if (p.isBot) { botPlan(p); return; }
+    var R = T.rarity[res.tier];
+    ui.input.value = '';
+    ui.result.innerHTML = said(res) + '<span class="tier" style="color:' + R.color + '">' + R.name + '</span> <span class="wait">Same as your vein, so you stay put. Something rarer, or cash out!</span>';
+    ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
+    if (audible(p)) Chip.tone(300, 0.12, 'square', 0.025, 0, 260);
+    try { ui.input.focus(); } catch (e) { /* ignore */ }
   }
 
   // Not in the mine: no harm done, have another go (with a suggestion for a typo).
@@ -1154,12 +1291,28 @@
     var r = match && match.round;
     if (!r || r.reveal) return;
     var D = r.dig[p.i], now = performance.now(), id = match.id;
-    if (D.done || !D.banked) return;
+    if (D.done || D.leaving || !D.banked) return;
     if (now < D.busyUntil) { setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, D.busyUntil - now + 20); return; }
-    D.done = true;
+    D.leaving = true;
     p.tn.taken = true;
     p.carry = D.banked.tier; p.mBack = true;
-    if (audible(p)) Chip.coin();
+    // Left in time? Then you're safe, so no need to watch a slow haul: zip back.
+    D.safe = (r.endAt - now) / 1000 > escSecs(p, D, now) + 0.15;
+    if (audible(p)) { if (D.safe) Sfx.scurry(); else Chip.coin(); }
+    if (!p.isBot) {
+      lockInput(); ui.cash.classList.add('hidden');
+      var e = escSecs(p, D, now), left = (r.endAt - now) / 1000;
+      ui.result.innerHTML = said(D.banked) + badge(D.banked) + ' <span class="wait">' + (left < e ? 'Run! It\'s coming down!' : 'Hauling it back to the cage...') + '</span>';
+    }
+  }
+  // Back in the cage with the ore: now it counts.
+  function secure(p) {
+    var r = match && match.round;
+    if (!r || r.reveal) return;
+    var D = r.dig[p.i];
+    if (!D.leaving || D.done) return;
+    D.done = true;
+    if (audible(p)) Sfx.kaching();
     finishTurn(p, D.banked);
   }
 
@@ -1168,7 +1321,11 @@
     var r = match.round, D = r.dig[p.i], now = performance.now(), tn = p.tn;
     D.done = true; D.caved = why;
     tn.caved = true; tn.caveAt = now + 250; tn.len = Math.max(tn.len, 1);   // a creak, then it comes down
-    p.jamUntil = now + 1500; p.mBack = true; p.mFast = true; p.carry = -1;
+    tn.stub = { u: Math.round(tn.len), at: now, up: hash(tn.digs, tn.seed, 51) < 0.6 };    // the wrong turn you dug
+    if (why === 'caught') {
+      // Out of time: he grabs the bag and runs for it, slowed by the weight. The roof chases him.
+      p.mBack = true; p.mFast = false; p.carry = D.banked ? D.banked.tier : -1;
+    } else { p.jamUntil = now + 1500; p.mBack = true; p.mFast = true; p.carry = -1; }
     if (p.i === 0 || match.local) match.shake = COLLAPSE + 0.4;
     if (audible(p)) Sfx.cave();
     finishTurn(p, { tier: -1, caved: why, typed: res.typed, name: res.name, gen: res.gen, was: res.tier, lost: D.banked });
@@ -1178,7 +1335,13 @@
   function timeUp(p) {
     var D = match.round.dig[p.i];
     if (D.done) return;
-    if (D.banked) { D.busyUntil = 0; return cashOut(p); }
+    // The collapse reaches the mouth right as the clock hits zero, so anyone still in the
+    // tunnel has been hit by now. Someone in the shaft just steps into the cage.
+    if (D.leaving || (p.tn && p.tn.caved && !p.hitDone && D.banked)) return;
+    if (D.banked) {   // (a safety net: never reached by the sweep)
+      var b = D.banked;
+      return caveIn(p, { typed: b.typed, name: b.name, gen: b.gen, tier: -1 }, 'caught');
+    }
     D.done = true; p.mBack = true;
     finishTurn(p, { tier: -1, empty: true });
   }
@@ -1188,7 +1351,7 @@
     var D = match.round.dig[p.i], b = ui.cash;
     if (!D.banked || D.done || p.isBot || classic()) { b.classList.add('hidden'); return; }
     var R = T.rarity[D.banked.tier];
-    b.classList.remove('hidden');
+    b.classList.remove('hidden', 'warn', 'danger'); b.style.setProperty('--st', '1');
     b.innerHTML = 'Cash out <span style="color:' + R.color + '">' + R.name + ' +' + R.points + '</span>';
   }
 
@@ -1223,14 +1386,16 @@
     }
     // A cave-in gets time to finish coming down before the reveal.
     var cav = r.answers.some(function (a) { return a && a.caved; });
-    if (r.answers[0] && r.answers[1]) setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? 2000 : 900);
+    if (r.answers[0] && r.answers[1]) setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? (r.answers.some(function (a) { return a && a.caved === 'caught'; }) ? 2900 : 2000) : 900);
   }
   function caveText(res, opp) {
     var w = '<b>' + esc(res.name ? show2(res) : res.typed) + '</b>';
     var why = res.caved === 'notmine' ? w + ' isn\'t in the mine'
       : res.caved === 'minedout' ? w + ' was already dug by ' + esc(opp.name) + ': mined out'
       : res.caved === 'again' ? 'You already dug ' + w
+      : res.caved === 'caught' ? 'The mine came down before you got out'
       : w + ' is only ' + T.rarity[res.was].name + ', not rarer';
+    if (res.caved === 'caught') return '<span class="tier bad">Caught!</span> ' + why + (res.lost ? ' with your ' + T.rarity[res.lost.tier].name + '. It\'s buried.' : '.');
     return '<span class="tier bad">Cave-in!</span> ' + why + (res.lost ? '. Your ' + T.rarity[res.lost.tier].name + ' is buried.' : '.');
   }
 
@@ -1239,15 +1404,15 @@
   var SKILL = { easy: 0.45, normal: 0.6, hard: 0.72 };
   function botPlan(p) {
     var r = match.round, D = r.dig[p.i], now = performance.now(), top = D.banked.tier;
-    var go = !classic() && top < 4 && Math.random() < PUSH[settings.difficulty][top] && r.endAt - now > 6000;
-    p.botAt = D.busyUntil + (r.hurry ? rand(0.6, 1.3) : rand(1.6, 3.6)) * 1000;
+    var go = !classic() && top < 4 && Math.random() < botProfile().push[top] && r.endAt - now > 6000;
+    p.botAt = Math.max(now, D.busyUntil) + (r.hurry ? rand(0.6, 1.3) : rand(1.6, 3.6)) * 1000;
     p.botText = go ? botNext(r.pr, D) : null;   // null: cash out
   }
   function botNext(pr, D) {
     var top = D.banked.tier, used = {}, t, pool = [];
     D.tunnel.forEach(function (a) { used[a.name] = 1; });
     var fresh = function (list) { return list.filter(function (a) { return !used[a.name]; }); };
-    if (Math.random() < SKILL[settings.difficulty]) {
+    if (Math.random() < botProfile().skill) {
       for (t = 4; t > top; t--) if (fresh(pr.tiers[t]).length && (!pool.length || Math.random() < 0.6)) pool = fresh(pr.tiers[t]);
     }
     if (!pool.length) for (t = 0; t <= top; t++) pool = pool.concat(fresh(pr.tiers[t]));   // misjudged: not rarer
@@ -1258,6 +1423,7 @@
   function reveal() {
     var r = match.round, P = match.players, id = match.id;
     r.reveal = true; lockInput();
+    if (window.Music) { Music.tension(0); Music.duck(true); }
     P.forEach(function (p) { if (p.tn) p.tn.active = false; });   // the veins ahead fade back into the rock
     var mine = r.answers[0], st = ui.steps[match.ri - 1];
     if (st) { st.classList.remove('now'); st.style.background = mine.tier >= 0 ? T.rarity[mine.tier].color : '#5a2a2a'; }
@@ -1265,7 +1431,7 @@
     for (var t = Math.max(best + 1, 3); t <= 4; t++) pool = pool.concat(r.pr.tiers[t]);
     var ex = shuffle(pool).slice(0, 3).map(function (a) { return esc(nice(a.name)); }).join(', ');
     ui.result.innerHTML = P.map(function (p) {
-      var res = r.answers[p.i], D = r.dig[p.i], way = D.tunnel.slice(0, res.caved ? D.tunnel.length : -1);
+      var res = r.answers[p.i], D = r.dig[p.i], way = D.tunnel.slice(0, res.caved && res.caved !== 'caught' ? D.tunnel.length : -1);
       var path = way.map(function (a) { return '<span style="color:' + T.rarity[a.tier].color + '">' + esc(show2(a)) + '</span>'; }).join(' → ');
       var end = res.caved ? '<s>' + esc(res.name ? show2(res) : res.typed) + '</s> ' + badge(res) : said(res) + badge(res);
       return '<span class="who p' + p.i + '">' + esc(p.name) + ':</span> ' + (path ? path + ' → ' : '') + end;
@@ -1352,22 +1518,44 @@
     if (p.tn && !p.tn.caved && p.tn.len < p.tn.goal) p.tn.len = Math.min(p.tn.goal, p.tn.len + p.tn.speed * dt);
     if (p.mOut && p.tn) {
       var tn = p.tn, side = p.i === 0 ? -1 : 1;
-      var want = p.mBack ? 0 : Math.max(SHW - 3, SHW + tn.len - 4), sp = p.mFast ? 160 : p.mBack ? 110 : 140;
+      var want = p.mBack ? 0 : Math.max(SHW - 3, SHW + tn.len - 4);
+      var Dg = match.round && match.round.dig ? match.round.dig[p.i] : null, safe = Dg && Dg.leaving && Dg.safe;
+      var sp = p.mFast ? 160 : p.mBack ? (p.carry >= 0 ? (safe ? Math.max(150, tn.str * T.dig.carryPace * 3) : tn.str * T.dig.carryPace) : 110) : 140;   // hauling ore is slow going (unless you're safe)
+      if (p.mBack && p.carry >= 0 && !p.fling && p.mx > 1 && audible(p) && now >= (p.nextStep || 0)) {   // pattering feet
+        p.nextStep = now + (safe ? 85 : 170); p.stepK = !p.stepK; Sfx.step(p.stepK);
+      }
+      // The falling roof catches up with you: knocked flat, and the bag bursts.
+      if (tn.caved && !p.hitDone && now > tn.caveAt && p.mx - SHW > 0 && collapseFront(tn, now) <= p.mx - SHW + 2) { p.hitDone = true; buried(p, tn, now); }
       var mv = clamp(want - p.mx, -sp * dt, sp * dt);
+      if (p.fling) {   // thrown back down the tunnel into the cage
+        var fk = clamp((now - p.fling.at) / p.fling.dur, 0, 1);
+        mv = p.fling.from * (1 - (1 - Math.pow(1 - fk, 2))) - p.mx;
+        p.flingY = -Math.round(Math.sin(fk * Math.PI) * (8 + p.fling.from * 0.06));
+        if (fk >= 1) { p.fling = null; p.flingY = 0; mv = -p.mx; }
+      }
       p.mx += mv; p.mVel = mv / Math.max(dt, 0.001);
-      if (p.mBack && p.mx < 0.5) { p.mOut = false; p.mx = 0; p.mFast = false; }
+      if (p.mBack && p.mx < 0.5) { p.mOut = false; p.mx = 0; p.mFast = false; secure(p); }
       if (now < p.digUntil) for (var ch = 0; ch < 2; ch++) if (Math.random() < dt * 22) {   // rock flying off the face
         var fxx = SHAFT_X[p.i] + side * (SHW + tn.len);
-        match.fx.push({ x: fxx, y: tn.y - rand(3, 15), vx: -side * rand(20, 80), vy: rand(-60, -10), g: 240, life: 0.5, c: Math.random() < 0.5 ? '#8a7560' : '#5a4636', sz: Math.random() < 0.35 ? 2 : 1 });
+        match.fx.push({ x: fxx, y: footY(tn, tn.len) - rand(3, 15), vx: -side * rand(20, 80), vy: rand(-60, -10), g: 240, life: 0.5, c: Math.random() < 0.5 ? '#8a7560' : '#5a4636', sz: Math.random() < 0.35 ? 2 : 1 });
       }
       // The further in, the more it complains: dust and pebbles from the roof, creaking props.
-      var deep = tn.len / (tn.str * 5);
-      if (!tn.caved && !p.mBack && tn.len > tn.str) {
-        if (Math.random() < dt * (1 + deep * 9)) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + rand(2, tn.len)), y: tn.y - 17, vx: rand(-3, 3), vy: 8, g: 110, life: 0.8, c: Math.random() < 0.7 ? '#8a7560' : '#b8a68c', sz: 1 });
-        if (deep > 0.5 && Math.random() < dt * deep * 2) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + rand(2, tn.len)), y: tn.y - 17, vx: 0, vy: 20, g: 260, life: 0.5, c: '#5a4636', sz: 2 });
-        if (audible(p) && Math.random() < dt * (0.15 + deep * 0.6)) Sfx.creak();
+      var deep = tn.len / (tn.str * 5), dg = p.danger || 0;
+      if (!tn.caved && !p.mBack && dg > 0.4 && Math.random() < dt * dg * 5) {   // rocks crashing down near the miner
+        var ru = clamp(p.mx - SHW + rand(-14, 6), 1, Math.max(1, tn.len));
+        match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + ru), y: footY(tn, ru) - 17, vx: rand(-5, 5), vy: rand(10, 40), g: 380, life: 0.45, c: RUBBLE[Math.floor(Math.random() * RUBBLE.length)], sz: Math.random() < 0.5 ? 3 : 2 });
+      }
+      if (!tn.caved && !p.mBack && (tn.len > tn.str || dg > 0)) {
+        deep = Math.max(deep, dg) * (1 + dg * 2);
+        var du = rand(2, tn.len), du2 = rand(2, tn.len);
+        if (Math.random() < dt * (1 + deep * 9)) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + du), y: footY(tn, du) - 17, vx: rand(-3, 3), vy: 8, g: 110, life: 0.8, c: Math.random() < 0.7 ? '#8a7560' : '#b8a68c', sz: 1 });
+        if (deep > 0.5 && Math.random() < dt * deep * 2) match.fx.push({ x: SHAFT_X[p.i] + side * (SHW + du2), y: footY(tn, du2) - 17, vx: 0, vy: 20, g: 260, life: 0.5, c: '#5a4636', sz: 2 });
+        if (audible(p) && Math.random() < dt * (0.15 + deep * 0.6 + dg * 1.5)) Sfx.creak();
       }
     }
+    // The camera follows the miner down the sloping tunnel (most of the way).
+    var vd = p.mOut && p.tn ? (footY(p.tn, p.mx - SHW) - p.tn.y) * 0.7 : 0;
+    p.vdrop = (p.vdrop || 0) + (vd - (p.vdrop || 0)) * Math.min(1, dt * 2.5);
     var y = p.s * PXM, sx = SHAFT_X[p.i];
     // The first explorer past a tunnel creature defeats it (just for show).
     while (p.fi < world.foes.length && world.foes[p.fi].y <= y) {
@@ -1389,6 +1577,81 @@
     }
     p.maxY = Math.max(p.maxY, p.s);
     p.shownScore += (p.score - p.shownScore) * Math.min(1, dt * 8);
+  }
+
+  // A tunnel holds for a while at each vein, then gives way. As it nears the end it
+  // shakes, drops rock, the lanterns gutter and you can hear your heart.
+  function viewer() { return match.local ? activePlayer() : match.players[0]; }
+  // The end-of-round collapse starts at the far end just in time to reach the shaft at zero.
+  function sweep(p, D, now, left) {
+    var tn = p.tn;
+    if (!tn || tn.caved || !D.started || D.done || tn.len < 4) return;
+    var secs = tn.len / (tn.str * T.dig.carryPace * SWEEP);
+    if (left / 1000 > secs) return;
+    tn.caved = true; tn.sweep = Math.max(0.2, left / 1000); tn.caveAt = now;
+    if (p === viewer()) match.shake = Math.max(match.shake || 0, tn.sweep + 0.3);
+    if (audible(p)) Sfx.cave();
+  }
+  function stability(p, D, now, left) {
+    sweep(p, D, now, left);
+    var on = D.started && !D.done && !!D.banked;
+    // Danger = how close you are to the point where you can't make it out in time.
+    p.danger = on ? clamp(1 - (left / 1000 - escSecs(p, D, now)) / 7, 0, 1) : 0;
+    if (p.tn) p.tn.danger = p.danger;
+    if (!on) return;
+    var me = p === viewer();
+    if (!p.isBot && me) {
+      ui.cash.style.setProperty('--st', (1 - p.danger).toFixed(3));
+      ui.cash.classList.toggle('warn', p.danger > 0.45 && p.danger <= 0.72);
+      ui.cash.classList.toggle('danger', p.danger > 0.72);
+    }
+    var steps = [0.5, 0.75, 0.9];
+    while ((D.jolts || 0) < steps.length && p.danger >= steps[D.jolts]) { D.jolts = (D.jolts || 0) + 1; jolt(p, D.jolts); }
+    if (me && p.danger > 0.6 && now >= (p.nextBeat || 0)) {
+      p.nextBeat = now + (0.85 - p.danger * 0.45) * 1000;
+      if (audible(p)) Sfx.heart();
+    }
+  }
+  // A tremor: the ground lurches, dust pours from the roof, the props groan.
+  function jolt(p, n) {
+    var tn = p.tn; if (!tn) return;
+    var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW;
+    if (p === viewer()) match.shake = Math.max(match.shake || 0, 0.25 + n * 0.12);
+    for (var i = 0; i < 18 + n * 12; i++) {
+      var u = rand(2, Math.max(3, tn.len));
+      match.fx.push({ x: x0 + side * u, y: footY(tn, u) - 17, vx: rand(-4, 4), vy: rand(5, 30), g: 200, life: 0.6 + Math.random() * 0.6,
+        c: Math.random() < 0.6 ? '#8a7560' : '#b8a68c', sz: Math.random() < 0.25 + n * 0.1 ? 2 : 1 });
+    }
+    if (audible(p)) { Sfx.jolt(); Sfx.creak(); }
+  }
+
+  // Hit by the collapse: the blast throws you back into your cage and the bag bursts.
+  function buried(p, tn, now) {
+    var side = tn.si === 0 ? -1 : 1, x = SHAFT_X[p.i] + side * p.mx, y = footY(tn, p.mx - SHW) - 8;
+    var r = match.round, D = r && r.dig[p.i];
+    p.fling = { at: now, from: p.mx, dur: 750 + p.mx * 3 }; p.jamUntil = now + p.fling.dur + 1600;
+    if (p.carry >= 0) {
+      var col = T.rarity[p.carry].color;
+      for (var i = 0; i < 60; i++) match.fx.push({ x: x, y: y, vx: rand(-90, 90) - side * (i % 3 ? 0 : 40), vy: rand(-140, -20), g: 330, life: 0.8 + Math.random() * 0.9,
+        c: i % 5 === 0 ? '#ffffff' : i % 4 ? col : '#5a3a1c', sz: i % 3 ? 2 : 1 });
+      // A few stay glinting in the rubble: your lost loot, for everyone to see.
+      tn.lost = (tn.lost || []).concat(Array.from({ length: 6 + p.carry * 2 }, function (_, k) {
+        return { u: clamp(p.mx - SHW + rand(-10, 10), 1, tn.len), dy: -rand(1, 9), tier: p.carry, ph: k * 1.7 };
+      }));
+      popAt(x, y - 16, 'Lost!', '#ff5a4a');
+      if (audible(p)) { Chip.play([28, 24, 19, 16, 12, 7], 0.05, 'square', 0.03); Chip.noise(0.25, 0.08, 0, 700); }
+    }
+    p.carry = -1; p.mBack = true;
+    for (var k = 0; k < 22; k++) match.fx.push({ x: x + rand(-6, 6), y: y - rand(4, 12), vx: -side * rand(10, 60), vy: rand(-30, 10), g: 300, life: 0.7, c: RUBBLE[k % RUBBLE.length], sz: 2 + (k % 2) });
+    if (p === viewer()) match.shake = Math.max(match.shake || 0, 0.6);
+    if (audible(p)) { Chip.thud(); Chip.noise(0.35, 0.1, 0, 400); }
+    // The round is over for you.
+    if (D && !D.done && r && !r.reveal) {
+      D.done = true;
+      var bk = D.banked;
+      if (bk) { D.caved = 'caught'; finishTurn(p, { tier: -1, caved: 'caught', typed: bk.typed, name: bk.name, gen: bk.gen, lost: bk }); }
+      else finishTurn(p, { tier: -1, empty: true });
+    }
   }
 
   function updateEffects(dt) {
@@ -1432,11 +1695,21 @@
 
   function updateCamera(dt) {
     var P = match.players, fy = match.local ? (P[0].s + P[1].s) / 2 : P[0].s, sh = 0;
+    var vd = match.local ? ((P[0].vdrop || 0) + (P[1].vdrop || 0)) / 2 : (P[0].vdrop || 0);
     var top = hudTop();
     visH = PH - Math.ceil(qbarHeight() / S);  // the bottom of the open area, above the answer box
     if (match.shake > 0) { match.shake -= dt; sh = Math.round((Math.random() - 0.5) * 5 * Math.min(1, match.shake * 3)); }
-    camY = Math.round(fy * PXM) - top - Math.round((visH - top) * T.camera.focusY) + sh;
-    camX = -Math.floor(PW / 2);
+    // A constant tremor that grows the deeper you are and the closer the tunnel is to going.
+    var v = viewer(), r = match.round, q = 0;
+    if (r && !r.reveal && v.mOut && r.dig[v.i].started && !r.dig[v.i].done) {
+      var bk = r.dig[v.i].banked;
+      q = (bk ? bk.tier / 4 : 0) * 0.55 + Math.pow(v.danger || 0, 2) * 1.7;
+    }
+    match.quake = (match.quake || 0) + (q - (match.quake || 0)) * Math.min(1, dt * 3);
+    if (frameNo % 3 === 0) { match.qx = Math.round((Math.random() - 0.5) * 2 * match.quake * 0.7); match.qy = Math.round((Math.random() - 0.5) * 2 * match.quake); }
+    if (match.quake > 0.05) sh += match.qy || 0;
+    camY = Math.round(fy * PXM + vd) - top - Math.round((visH - top) * T.camera.focusY) + sh;
+    camX = -Math.floor(PW / 2) + (match.quake > 0.05 ? match.qx || 0 : 0);
   }
 
   var frameNo = 0;
@@ -1462,11 +1735,31 @@
         var r = match.round, ap = activePlayer(), left = Math.max(0, r.endAt - now);
         ui.timer.style.width = (left / (T.round.seconds * 1000) * 100).toFixed(1) + '%';
         ui.timer.parentNode.classList.toggle('low', left < 5000);
+        if (window.Music) {   // the dig track builds up as the clock runs down and the tunnel gets richer
+          var md = r.dig[ap.i], lvl = md.started ? 1 : 0;
+          if ((md.banked && md.banked.tier >= 2) || left < 12000) lvl = 2;
+          if (left < 6000 || (ap.danger || 0) > 0.5) lvl = 3;
+          Music.tension(lvl); Music.duck(false);
+        }
         if (!ap.isBot && r.dig[ap.i].started && !r.dig[ap.i].done && left <= 0) timeUp(ap);
+        match.players.forEach(function (p) { stability(p, r.dig[p.i], now, left); });
+        // The "leave by" notch on the clock.
+        var vD = r.dig[ap.i], showL = !ap.isBot && !!vD.banked && !vD.done && !classic();
+        if (!ui.leave && ui.timer.parentNode && document.createElement) {
+          ui.leave = document.createElement('div'); ui.leave.className = 'qleave'; ui.timer.parentNode.appendChild(ui.leave);
+        }
+        if (ui.leave) {
+          ui.leave.style.display = showL ? 'block' : 'none';
+          var esc = showL ? escSecs(ap, vD, now) : 0;
+          if (showL) ui.leave.style.left = clamp(esc / T.round.seconds * 100, 0, 100).toFixed(1) + '%';
+          ui.timer.parentNode.classList.toggle('late', showL && left / 1000 < esc);
+        }
         match.players.forEach(function (p) {
           var D = r.dig[p.i];
           if (!p.isBot || D.done || !D.started) return;
           if (left <= 0) timeUp(p);
+          else if (D.leaving) return;
+          else if (D.banked && left / 1000 < escSecs(p, D, now) + p.botMargin) cashOut(p);   // time to go
           else if (now >= p.botAt) { if (p.botText === null) cashOut(p); else submit(p, p.botText); }
         });
       }
@@ -1505,7 +1798,17 @@
     drawGauge(g);
     drawBanner(g);
     drawShows(t);
+    drawDanger(t);
     drawLantern(g, t);
+  }
+  // The edges of the screen pulse red as the tunnel is about to go.
+  function drawDanger(t) {
+    var r = match.round, v = viewer(), d = r && !r.reveal ? v.danger || 0 : 0;
+    if (d < 0.35) return;
+    var k = (d - 0.35) / 0.65, a = (0.1 + k * 0.45) * (0.65 + 0.35 * Math.sin(t * (5 + d * 9)));
+    var gr = ox.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.22, VW / 2, VH / 2, Math.hypot(VW, VH) / 2);
+    gr.addColorStop(0, 'rgba(200,24,12,0)'); gr.addColorStop(0.55, 'rgba(200,24,12,' + (a * 0.45).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(200,24,12,' + a.toFixed(3) + ')');
+    ox.fillStyle = gr; ox.fillRect(0, 0, VW, VH);
   }
 
   function drawTiles(g) {
@@ -1679,64 +1982,160 @@
   var RUBBLE = ['#5a4636', '#6e5846', '#3e3026', '#7d6a58', '#4a3a2c'];
   function drawTunnels(g, t, now) {
     world.tunnels.forEach(function (tn) {
-      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, yF = tn.y - 2 - camY, str = tn.str;
-      if (yF < -30 || yF > PH + 30) return;
+      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, str = tn.str;
+      if (tn.y - camY < -40 - tn.deep || tn.y - camY > PH + 30) return;
       var X = function (u) { return x0 + side * u - camX; };
-      var len = Math.round(tn.len), yT = yF - 16, live = tn.active && !tn.caved;
-      // Veins waiting further in: you can see them glinting in the rock. Rarer = further, bigger, shinier.
-      if (live) for (var vt = 0; vt < 5; vt++) {
-        var vu = veinU(tn, vt);
-        if (vu > len + 2) drawVein(g, X(vu), yF - 8 + Math.round((hash(vt, tn.seed, 5) - 0.5) * 6), vt, t, 0.8, side);
+      var F = function (u) { return footY(tn, u) - 2 - camY; };   // the tunnel floor, u pixels in
+      var len = Math.round(tn.len), live = tn.active && !tn.caved;
+      // Boulders the tunnel ducks under where it starts each ramp.
+      tn.ramps.forEach(function (r, i) {
+        if (r.a > len + 40 && !live) return;
+        var bx = X(r.a + 2), by = F(r.a) - 20, w = 5 + Math.round(hash(i, tn.seed, 61) * 3);
+        px(g, bx - (side < 0 ? w : 0), by + 1, w, 3, '#2c2620'); px(g, bx - (side < 0 ? w : 0) + 1, by, w - 2, 1, '#3d362e');
+        px(g, bx - (side < 0 ? w : 0) + 1, by + 4, w - 2, 1, '#120e0b');
+      });
+      // Ahead: a faint seam running down through the rock, and the veins waiting along it.
+      if (live) {
+        for (var su = len + 3; su < veinU(tn, 4); su += 2) if (hash(su, tn.seed, 13) < 0.5) px(g, X(su), F(su) - 7 + Math.round((hash(su, tn.seed, 14) - 0.5) * 3), 1, 1, '#0b0604');
+        for (var vt = 0; vt < 5; vt++) {
+          var vu = veinU(tn, vt);
+          if (vu > len + 2) drawVein(g, X(vu), F(vu) - 6 + Math.round((hash(vt, tn.seed, 5) - 0.5) * 6), vt, t, 0.8, side);
+        }
       }
       if (len < 1) return;
-      var front = tn.caved ? collapseFront(tn, now) : 1e9, ck = tn.caved ? (now - tn.caveAt) / (COLLAPSE * 1000) : 0;
+      var front = tn.caved ? collapseFront(tn, now) : 1e9, ck = tn.caved ? (now - tn.caveAt) / cdur(tn) : 0;
+      var cover = {};   // columns an open cavern already covers (by roof height)
+      tn.cavs.forEach(function (cv) { drawCavern(g, tn, cv, X, F, t, now, side, front, cover); });
       for (var u = 0; u < len; u++) {
         var x = X(u + 1);
         if (x < -1 || x > PW) continue;
-        var e = len - u, nar = e < 2 ? 3 : e < 3 ? 1 : 0;              // a rounded end
+        var e = len - u, nar = tn.stub ? 0 : e < 2 ? 3 : e < 3 ? 1 : 0;              // a rounded end
         var jt = (hash(u, tn.seed, 7) < 0.35 ? 1 : 0) + nar, jb = (hash(u, tn.seed, 9) < 0.25 ? 1 : 0) + (nar > 2 ? 1 : 0);
-        var top = yT + jt, bot = yF - jb;
-        px(g, x, top - 1, 1, 1, '#070403');
-        px(g, x, top, 1, bot - top, '#170e09');
-        px(g, x, bot, 1, 1, '#3a2a1c'); px(g, x, bot + 1, 1, 1, '#070403');
-        if (u % 3 === 0 && u > 2 && e > 3) px(g, x, bot - 1, 1, 1, css(WOOD_D, 0.9));   // sleepers
-        if (u > 2 && e > 3) px(g, x, bot - 2, 1, 1, '#6b6f78');                        // the rail
+        var fu = F(u + 1), top = fu - 16 + jt, bot = fu - jb, slope = F(u + 2) - fu, cov = cover[u + 1];
+        if (!(cov !== undefined && cov <= top)) {
+          px(g, x, top - 2, 1, 1, '#6e5846'); px(g, x, top - 1, 1, 1, '#070403');   // a carved edge so it stands out from natural caves
+          px(g, x, top, 1, bot - top, '#21140c');
+          px(g, x, top, 1, 2, '#160d08');
+          px(g, x, bot, 1, 1, '#4a3626'); px(g, x, bot + 1, 1, 2, '#070403'); px(g, x, bot + 3, 1, 1, '#5a4636');
+        }
+        if (u > 2 && e > 3) {
+          if (slope > 1) { if (u % 2 === 0) px(g, x, bot - 1, 1, 1, css(WOOD, 0.8)); }          // steps cut into a steep ramp
+          else { if (u % 3 === 0) px(g, x, bot - 1, 1, 1, css(WOOD_D, 0.9)); px(g, x, bot - 2, 1, 1, '#6b6f78'); }   // sleepers and rail
+        }
         if (u > 2 && e > 2 && tn.digs >= 2) px(g, x, top, 1, 1, css(WOOD_D, 0.8));    // planks along the roof
         // Rubble piling up as the roof comes down.
         if (tn.caved && u >= front) {
-          var lvl = clamp((ck * COLLAPSE * 1000 - (len - u) / len * COLLAPSE * 1000) / 320, 0, 1);
+          var lvl = clamp((ck * cdur(tn) - (len - u) / len * cdur(tn)) / 320, 0, 1);
           var h = Math.round((bot - top) * lvl * (0.85 + hash(u, tn.seed, 11) * 0.15));
           for (var yy = bot - h; yy < bot; yy++) px(g, x, yy, 1, 1, RUBBLE[Math.floor(hash(u, yy + tn.y, 3) * RUBBLE.length)]);
         }
       }
+      if (tn.stub) drawStub(g, tn, X, F, now, side, len);
       // Timber frames at every vein you pass, a lantern on every other one, cracks as it gets long.
       for (var k = 1; k * str <= len - 3; k++) {
-        var fu = k * str - 3, fx = X(fu), broken = tn.caved && fu >= front;
+        var fu2 = k * str - 3, fx = X(fu2), yF = F(fu2), dgr = live ? tn.danger || 0 : 0, yT = yF - 16 + (dgr > 0.7 && k % 2 === 0 ? 1 : 0), broken = tn.caved && fu2 >= front;
         if (broken) { pline(g, fx - side * 3, yF - 3, fx + side * 2, yF - 9, css(WOOD_D, 1)); continue; }
         px(g, fx, yT + 1, 1, 15, css(WOOD_D, 1)); px(g, fx + side, yT + 1, 1, 15, css(WOOD, 0.9));
         px(g, fx - 3, yT + 1, 8, 1, css(WOOD, 1.1));
         pline(g, fx - side * 3, yT + 2, fx, yT + 5, css(WOOD_D, 1)); pline(g, fx + side * 4, yT + 2, fx + side, yT + 5, css(WOOD_D, 1));
         if (k % 2 === 1 && tn.active) {   // a hanging lantern
-          var lx = fx + side * 4, fl = Math.sin(t * 9 + k) > -0.7;
+          var lx = fx + side * 4, fl = Math.sin(t * 9 + k) > -0.7 && Math.random() > dgr * 0.45;
           px(g, lx, yT + 2, 1, 2, '#3a3a3a'); px(g, lx - 1, yT + 4, 3, 3, '#3a2a1a'); px(g, lx, yT + 5, 1, 1, fl ? '#ffe08a' : '#ffb347');
         }
-        if (tn.digs >= 2 && !tn.caved) for (var c = 0; c < 5; c++) px(g, fx + side * (c + 5), yT + 1 + ((c * 7 + k) % 3 === 0 ? 1 : 0), 1, 1, '#050302');
+        if (dgr > 0.45) {   // the props are cracking
+          pline(g, fx - 2, yT + 1, fx + 1, yT + 1 + Math.round(dgr * 3), '#0a0604');
+          if (dgr > 0.7) pline(g, fx, yT + 5, fx + side, yT + 10, '#0a0604');
+        }
+        if (tn.digs >= 2 && !tn.caved) for (var c = 0; c < 5; c++) px(g, fx + side * (c + 5), F(fu2 + c + 5) - 15 + ((c * 7 + k) % 3 === 0 ? 1 : 0), 1, 1, '#050302');
       }
       // A minecart parked at the mouth once it's a proper tunnel.
       if (len > str * 1.6 && !(tn.caved && front < 14)) {
-        var cx = X(9);
-        px(g, cx - 4, yF - 7, 9, 4, '#4a3a2c'); px(g, cx - 4, yF - 7, 9, 1, '#7d6a58'); px(g, cx - 3, yF - 6, 7, 1, '#2a1d14');
-        px(g, cx - 3, yF - 3, 2, 2, '#1d1a22'); px(g, cx + 2, yF - 3, 2, 2, '#1d1a22');
+        var cx = X(5), cy = F(5);
+        px(g, cx - 4, cy - 7, 9, 4, '#4a3a2c'); px(g, cx - 4, cy - 7, 9, 1, '#7d6a58'); px(g, cx - 3, cy - 6, 7, 1, '#2a1d14');
+        px(g, cx - 3, cy - 3, 2, 2, '#1d1a22'); px(g, cx + 2, cy - 3, 2, 2, '#1d1a22');
       }
       // The veins you've broken into: the one you're standing at glows in the rock face.
       for (var gt = 0; gt < 5; gt++) {
         var gu = veinU(tn, gt);
         if (gu > len + 1 || (tn.caved && gu >= front)) continue;
-        if (gt === tn.banked && !tn.taken && !tn.caved && gu >= len - 1) drawVein(g, X(gu + 1), yF - 9, gt, t, 1, side);
-        else if (gt <= tn.banked || gu < len - 2) { var rc = css(rgb(T.rarity[gt].color), 0.55); px(g, X(gu), yT + 1, 2, 1, rc); px(g, X(gu) + side, yF - 1, 1, 1, rc); }
+        if (gt === tn.banked && !tn.taken && !tn.caved && gu >= len - 1) drawVein(g, X(gu + 1), F(gu) - 7, gt, t, 1, side);
+        else if (gt <= tn.banked || gu < len - 2) { var rc = css(rgb(T.rarity[gt].color), 0.55); px(g, X(gu), F(gu) - 15, 2, 1, rc); px(g, X(gu) + side, F(gu) - 1, 1, 1, rc); }
       }
       tn.chunks.forEach(function (c) { var cx2 = X(c.u); px(g, cx2, Math.round(c.y - camY), c.sz, c.sz, c.c); });
+      (tn.lost || []).forEach(function (q) {
+        var tw = Math.sin(t * 2.5 + q.ph) > 0.8;
+        px(g, X(q.u), F(q.u) + q.dy, 1, 1, tw ? '#ffffff' : T.rarity[q.tier].color);
+      });
     });
+  }
+  // A Gold or Diamond vein sits in an open cavern: it bursts open when you break through,
+  // with crystals on the walls, stalactites, drips, and the ore glittering on the far wall.
+  function drawCavern(g, tn, cv, X, F, t, now, side, front, cover) {
+    var k = clamp((now - cv.at) / 450, 0, 1), e = 1 - Math.pow(1 - k, 3), big = cv.tier >= 4;
+    var rx = Math.round(Math.min(tn.str * (big ? 0.8 : 0.65), big ? 19 : 15) * e), ry = Math.round((big ? 20 : 16) * e);
+    if (rx < 2 || ry < 2) return;
+    var cu = cv.u + Math.round(rx * 0.35), fl = F(cv.u), cut = Math.round(ry * 0.45), cy = fl - cut, cx = X(cu);
+    var col = rgb(T.rarity[cv.tier].color), seed = tn.seed % 97 + cv.tier;
+    var bk = tn.caved ? clamp((now - tn.caveAt) / 600, 0, 1) : 0, buried = bk > 0;   // it's at the far end, so it goes first
+    var ceil = function (dx) { return cy - Math.round(ry * Math.sqrt(Math.max(0, 1 - dx * dx / (rx * rx)))); };
+    for (var dx = -rx; dx <= rx; dx++) {
+      var uu = cu + dx * side, rough = Math.round(hash(dx + 40, seed, 71) * 2), y0 = ceil(dx) + rough, x = cx + dx;
+      fl = F(uu);
+      cover[uu] = Math.min(cover[uu] === undefined ? 1e9 : cover[uu], y0);
+      px(g, x, y0 - 2, 1, 1, '#6e5846'); px(g, x, y0 - 1, 1, 1, '#070403');
+      for (var wy = y0; wy < fl - 1; wy++) {   // the back wall picks up the crystals' colour towards the middle
+        var gl = Math.max(0, 1 - Math.hypot(dx / rx, (wy - cy) / ry)) * 0.32 * e;
+        px(g, x, wy, 1, 1, 'rgb(' + Math.round(26 + (col[0] - 26) * gl) + ',' + Math.round(16 + (col[1] - 16) * gl) + ',' + Math.round(10 + (col[2] - 10) * gl) + ')');
+      }
+      px(g, x, fl - 1, 1, 1, '#24170f'); px(g, x, fl, 1, 1, '#3a2a1c'); px(g, x, fl + 1, 1, 2, '#070403');
+      if (buried) {   // the roof came down in here too
+        var hh = Math.round((fl - y0) * (0.55 + hash(dx, seed, 72) * 0.25) * bk);
+        for (var yy = fl - hh; yy < fl; yy++) px(g, x, yy, 1, 1, RUBBLE[Math.floor(hash(dx, yy, 3) * RUBBLE.length)]);
+      }
+    }
+    fl = F(cv.u);
+    if (bk >= 1) return;
+    // Stalactites from the roof, stalagmites from the floor.
+    for (var i = 0; i < 5; i++) {
+      var sx = Math.round((hash(i, seed, 73) - 0.5) * rx * 1.6), sl = 2 + Math.round(hash(i, seed, 74) * 3 * e), sy = ceil(sx) + 1;
+      for (var j = 0; j < sl; j++) px(g, cx + sx, sy + j, j < sl - 1 && i % 2 ? 2 : 1, 1, j ? '#3d342b' : '#4e4438');
+      var mx = Math.round((hash(i, seed, 75) - 0.5) * rx * 1.4), ml = 1 + Math.round(hash(i, seed, 76) * 2 * e);
+      for (var m = 0; m < ml; m++) px(g, cx + mx, fl - 1 - m, 1, 1, '#3d342b');
+    }
+    // Crystals of the vein's colour growing on the walls and floor, twinkling.
+    var lit = css(col, 1), mid = css(col, 0.7), dk = css(col, 0.4);
+    for (var c = 0; c < (big ? 9 : 6); c++) {
+      var ang = hash(c, seed, 77) * Math.PI, ex = Math.round(Math.cos(ang) * rx * 0.85), onFloor = c % 3 === 0;
+      var ey = onFloor ? fl - 1 : Math.round(cy - Math.sin(ang) * ry * 0.85) + 2;
+      if (onFloor) ex = Math.round((hash(c, seed, 78) - 0.5) * rx * 1.5);
+      var hgt = 2 + Math.round(hash(c, seed, 79) * (big ? 4 : 3) * e);
+      for (var q = 0; q < hgt; q++) px(g, cx + ex, ey - q, 1, 1, q === hgt - 1 ? lit : q ? mid : dk);
+      px(g, cx + ex + 1, ey - Math.floor(hgt / 2), 1, Math.ceil(hgt / 2), dk);
+      if (Math.sin(t * 3 + c * 2.1) > 0.85) px(g, cx + ex, ey - hgt, 1, 1, '#ffffff');
+    }
+    // The ore itself, glittering across the far wall.
+    var far = cu + Math.round(rx * 0.7);
+    drawVein(g, X(far), fl - Math.round(ry * 0.5), cv.tier, t, 1, side);
+    if (big) drawVein(g, X(cu + Math.round(rx * 0.2)), ceil(Math.round(rx * 0.2) * side) + 4, cv.tier, t + 1.3, 0.85, side);
+    // Drips from the roof.
+    if (tn.active && Math.random() < 0.04) match.fx.push({ x: cx + camX + Math.round((hash(Math.floor(t * 3), seed, 80) - 0.5) * rx), y: ceil(0) + camY + 2, vx: 0, vy: 10, g: 320, life: 0.45, c: '#7fb7e8', sz: 1 });
+  }
+  // A cave-in leaves a stubby side branch: the wrong turn, now full of rubble.
+  function drawStub(g, tn, X, F, now, side, len) {
+    var st = tn.stub, k = clamp((now - st.at) / 250, 0, 1), n = Math.round(9 * k), base = F(st.u);
+    for (var i = 1; i <= n; i++) {
+      var x = X(st.u + i), fl = base + (st.up ? -Math.round(i * 0.8) : Math.round(i * 0.6)), top = fl - 13 + (i > n - 2 ? 2 : 0);
+      px(g, x, top - 1, 1, 1, '#070403'); px(g, x, top, 1, fl - top, '#170e09'); px(g, x, fl, 1, 1, '#3a2a1c');
+      if (now > tn.caveAt) for (var yy = top; yy < fl; yy++) px(g, x, yy, 1, 1, RUBBLE[Math.floor(hash(i, yy + tn.y, 4) * RUBBLE.length)]);
+    }
+    if (now > tn.caveAt) {   // a snapped prop across the mouth of it
+      pline(g, X(st.u), base - 12, X(st.u + 4), base - 2, css(WOOD_D, 1));
+      // A warning board nailed up: keep out.
+      var bx = X(st.u + 1) - 3, by = base - 21;
+      px(g, bx + 3, by + 6, 1, 5, css(WOOD_D, 1));
+      px(g, bx, by, 7, 7, css(WOOD, 0.9)); px(g, bx, by + 6, 7, 1, css(WOOD_D, 1));
+      for (var q = 0; q < 5; q++) { px(g, bx + 1 + q, by + 1 + q, 1, 1, '#d63a2f'); px(g, bx + 5 - q, by + 1 + q, 1, 1, '#d63a2f'); }
+    }
   }
   // An ore vein set in the rock. a: how bright (veins further in are half hidden).
   function drawVein(g, x, y, tier, t, a, side) {
@@ -1759,23 +2158,24 @@
   }
 
   // A cave-in: the roof comes down from the far end back towards the shaft.
-  function collapseFront(tn, now) { return tn.len * (1 - clamp((now - tn.caveAt) / (COLLAPSE * 1000), 0, 1)); }
+  function collapseFront(tn, now) { return tn.len * (1 - clamp((now - tn.caveAt) / cdur(tn), 0, 1)); }
   function updateCollapses(dt, now) {
     world.tunnels.forEach(function (tn) {
       if (!tn.caved || tn.done) return;
-      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, yF = tn.y - 2, k = (now - tn.caveAt) / (COLLAPSE * 1000);
+      var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW, k = (now - tn.caveAt) / cdur(tn);
+      var yF = function (u) { return footY(tn, u) - 2; };
       if (k > 0 && k < 1) {
         var uf = collapseFront(tn, now);
         for (var n = 0; n < 4; n++) if (Math.random() < dt * 40) {   // chunks of roof
           var u = uf + rand(0, 10);
-          tn.chunks.push({ u: u, y: yF - 16, vy: rand(0, 30), floor: yF - 1 - rand(0, 4), sz: Math.random() < 0.4 ? 3 : 2,
+          tn.chunks.push({ u: u, y: yF(u) - 16, vy: rand(0, 30), floor: yF(u) - 1 - rand(0, 4), sz: Math.random() < 0.4 ? 3 : 2,
             c: RUBBLE[Math.floor(Math.random() * RUBBLE.length)] });
         }
-        if (Math.random() < dt * 30) match.fx.push({ x: x0 + side * uf, y: yF - rand(2, 14), vx: -side * rand(10, 50), vy: rand(-30, 5), g: -10, life: 0.8, c: Math.random() < 0.5 ? '#a89880' : '#8a7a66', sz: 2 });
+        if (Math.random() < dt * 30) match.fx.push({ x: x0 + side * uf, y: yF(uf) - rand(2, 14), vx: -side * rand(10, 50), vy: rand(-30, 5), g: -10, life: 0.8, c: Math.random() < 0.5 ? '#a89880' : '#8a7a66', sz: 2 });
       }
       if (k >= 1 && !tn.puffed) {   // a cloud of dust blows out into the shaft
         tn.puffed = true;
-        for (var d = 0; d < 40; d++) match.fx.push({ x: x0 + side * rand(0, 6), y: yF - rand(0, 16), vx: -side * rand(20, 90), vy: rand(-40, 10), g: -6, life: 0.8 + Math.random() * 0.8, c: Math.random() < 0.5 ? '#b8a68c' : '#8a7a66', sz: Math.random() < 0.5 ? 3 : 2 });
+        for (var d = 0; d < 40; d++) match.fx.push({ x: x0 + side * rand(0, 6), y: yF(0) - rand(0, 16), vx: -side * rand(20, 90), vy: rand(-40, 10), g: -6, life: 0.8 + Math.random() * 0.8, c: Math.random() < 0.5 ? '#b8a68c' : '#8a7a66', sz: Math.random() < 0.5 ? 3 : 2 });
       }
       tn.chunks.forEach(function (c) { if (c.y < c.floor) { c.vy += 420 * dt; c.y = Math.min(c.floor, c.y + c.vy * dt); } });
       if (k > 1.6) { tn.chunks = []; tn.done = true; }
@@ -1785,7 +2185,7 @@
   // A miner out of his cage: walking to the wall, digging, or heading home.
   function drawOutMiner(g, p, t, now) {
     if (!p.mOut || !p.tn) return;
-    var side = p.i === 0 ? -1 : 1, x = Math.round(SHAFT_X[p.i] + side * p.mx) - camX, fy = p.tn.y - camY;
+    var side = p.i === 0 ? -1 : 1, x = Math.round(SHAFT_X[p.i] + side * p.mx) - camX, fy = footY(p.tn, p.mx - SHW) - camY + (p.flingY || 0);
     var moving = Math.abs(p.mVel || 0) > 5, step = moving && Math.floor(t * 10) % 2 === 0;
     drawMiner(g, x, fy, { face: p.mBack ? -side : side, look: p.look, team: T.colors.players[p.i], t: t, now: now,
       digging: now < p.digUntil, stunned: now < p.jamUntil, carry: p.carry, step: step, bob: step ? -1 : 0 });
@@ -1794,15 +2194,27 @@
   function trailBit(tr, x, y, t) {
     var c = tr.rainbow ? 'hsl(' + Math.round((t * 160 + Math.random() * 60) % 360) + ',90%,62%)' : tr.colors[Math.floor(Math.random() * tr.colors.length)];
     if (tr.kind === 'bubble') return { x: x, y: y, vx: rand(-6, 6), vy: rand(-25, -8), g: -30, life: 0.9 + Math.random() * 0.6, c: c, sz: Math.random() < 0.4 ? 2 : 1 };
-    if (tr.kind === 'star') return { x: x, y: y, vx: rand(-10, 10), vy: rand(-10, 10), g: 0, life: 0.7 + Math.random() * 0.8, c: c, sz: 1 };
+    if (tr.kind === 'star') return { x: x, y: y, vx: rand(-10, 10), vy: rand(-10, 10), g: 0, life: 0.7 + Math.random() * (tr.dense ? 1.6 : 0.8), c: c, sz: tr.dense && Math.random() < 0.25 ? 2 : 1 };
+    if (tr.kind === 'ember') return { x: x, y: y, vx: rand(-12, 12), vy: rand(-55, -25), g: -30, life: 0.5 + Math.random() * 0.6, c: c, sz: 1 };
+    if (tr.kind === 'coin') return { x: x, y: y, vx: rand(-25, 25), vy: rand(-50, -10), g: 240, life: 0.9 + Math.random() * 0.4, c: c, sz: 2 };
+    if (tr.kind === 'ghost') return { x: x, y: y, vx: rand(-4, 4), vy: rand(-14, -4), g: -10, life: 1.2 + Math.random() * 0.8, c: c, sz: Math.random() < 0.5 ? 2 : 1 };
+    if (tr.kind === 'bolt') return { x: x, y: y, vx: rand(-90, 90), vy: rand(-90, 40), g: 0, life: 0.08 + Math.random() * 0.12, c: c, sz: 1 };
     return { x: x, y: y, vx: rand(-8, 8), vy: rand(-40, -15), g: -20, life: 0.35 + Math.random() * 0.35, c: c, sz: Math.random() < 0.3 ? 2 : 1 };
   }
   function hslCol(h, s, l) { return 'hsl(' + Math.round(h % 360) + ',' + s + '%,' + l + '%)'; }
-  function rowSprite(g, rows, pal, x, y, flip) {
+  // 'RB' in a palette means "cycle through the rainbow".
+  function palCol(v, t, r, c) { return v === 'RB' ? hslCol((t || 0) * 140 + (r + c) * 24, 90, 64) : v; }
+  function frameOf(it, t) { return it.frames ? it.frames[Math.floor((t || 0) * (it.fps || 5)) % it.frames.length] : it.rows; }
+  function mixHex(a, b, k) { var A = rgb(a), B = rgb(b); return 'rgb(' + Math.round(A[0] + (B[0] - A[0]) * k) + ',' + Math.round(A[1] + (B[1] - A[1]) * k) + ',' + Math.round(A[2] + (B[2] - A[2]) * k) + ')'; }
+  function flow(cols, t, speed) {   // smoothly through a list of colours
+    var p = ((t || 0) * (speed || 0.7)) % cols.length, i = Math.floor(p);
+    return mixHex(cols[i], cols[(i + 1) % cols.length], p - i);
+  }
+  function rowSprite(g, rows, pal, x, y, flip, t) {
     var w = rows[0].length;
     for (var r = 0; r < rows.length; r++) for (var c = 0; c < w; c++) {
       var ch = rows[r].charAt(flip ? w - 1 - c : c);
-      if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x + c, y + r, 1, 1); }
+      if (pal[ch]) { g.fillStyle = palCol(pal[ch], t, r, c); g.fillRect(x + c, y + r, 1, 1); }
     }
   }
 
@@ -1811,24 +2223,31 @@
   function minerColors(look, team, t) {
     var O = look.outfit, shirt = team, shade = css(rgb(team), 0.7);
     if (O.rainbow) { shirt = hslCol(t * 90, 85, 60); shade = hslCol(t * 90, 75, 42); }
+    else if (O.shimmer) { shirt = flow(O.shimmer, t); shade = flow(O.shimmer, t + 0.6); }
     else if (O.color) { shirt = O.color; shade = css(rgb(O.color), 0.7); }
     return { s: T.colors.explorerSkin, k: '#1a1010', h: '#6b4226', c: shirt, C: shade, B: '#3a2a1a', p: '#3d4f7a' };
   }
   // The miner on his own. sx is his middle; he stands on the row at fy - 2 (like a cage floor).
   function drawMiner(g, sx, fy, o) {
     var face = o.face, look = o.look, t = o.t, now = o.now, lean = o.lean || 0;
-    var pal = minerColors(look, o.team, t), fpal = look.face.pal || {};
+    var pal = minerColors(look, o.team, t), fpal = look.face.pal || {}, frows = frameOf(look.face, t) || {};
     var mx = sx - 4 + face * lean, my = fy - 14 + (o.stunned ? 1 : 0) + lean + (o.bob || 0);
     for (var r = 3; r < MINER.length; r++) {             // the hat goes on last
-      var row = look.face.rows[r] || MINER[r], ox = 0, oy = 0;
+      var row = frows[r] || MINER[r], ox = 0, oy = 0;
       if (lean && r >= 10) { ox = -face; oy = -1; }      // feet stay planted
       if (o.step && r >= 10) row = r === 10 ? '...pp....' : '...kk....';   // mid-stride
       for (var c = 0; c < 9; c++) {
         var ch = row.charAt(face > 0 ? c : 8 - c), colr = fpal[ch] || pal[ch];
-        if (colr) { g.fillStyle = colr; g.fillRect(mx + c + ox, my + r + oy, 1, 1); }
+        if (look.outfit.sparkle && (ch === 'c' || ch === 'C') && hash(c, r, Math.floor(t * 6)) < 0.09) colr = '#ffffff';
+        if (colr) { g.fillStyle = palCol(colr, t, r, c); g.fillRect(mx + c + ox, my + r + oy, 1, 1); }
       }
     }
-    rowSprite(g, look.hat.rows, look.hat.pal, mx, my - 1, face < 0);
+    var hrows = frameOf(look.hat, t);
+    rowSprite(g, hrows, look.hat.pal, mx, my - 1 - (hrows.length - 4), face < 0, t);
+    // A glint running across a fancy hat (or beard) now and then.
+    var gk = ((t || 0) * 0.8) % 2.2;
+    if (look.hat.glint && gk < 1) px(g, mx + Math.round(gk * 8), my - 1 + ((Math.round(gk * 8) & 1) ? 1 : 0), 1, 1, '#ffffff');
+    if (look.face.glint && gk > 1.1 && gk < 1.6) px(g, mx + (face > 0 ? 3 + Math.round((gk - 1.1) * 8) : 5 - Math.round((gk - 1.1) * 8)), my + 6, 1, 1, '#ffffff');
     // Pickaxe: on his back shoulder, swinging after a fight, or hacking at the rock in front.
     var bf = o.digging ? face : -face, hx = sx + bf * 3, hy = my + 6;
     var ang = o.swing || o.digging ? (Math.sin(now / (o.digging ? 55 : 45)) > 0 ? -0.2 : 1.2) : 0.6;
@@ -1854,6 +2273,10 @@
   // bottom centre of the cage. Used in the mine and in the Trading Post preview.
   function drawRig(g, sx, fy, o) {
     var face = o.face, look = o.look, t = o.t, F = look.cage.frame;
+    if (F && look.cage.pulse) {   // the frame breathes between two colourings
+      var pk = (Math.sin(t * 2.6) + 1) / 2, P2 = look.cage.pulse;
+      F = { d: mixHex(F.d, P2.d, pk), l: mixHex(F.l, P2.l, pk), bars: mixHex(F.bars, P2.bars, pk), back: mixHex(F.back, P2.back, pk) };
+    }
     var lean = o.reaching && o.lt > 200 && o.lt < 700 ? 1 : 0;
     px(g, sx - 8, fy - 16, 17, 15, F ? F.back : '#24160c');            // back of the cage
     var lbx = sx + face * 6, lby = fy - 5, la = lerp(0.55, -1.15, o.L || 0);
@@ -1867,6 +2290,11 @@
     px(g, sx - 7, fy - 5, 15, 1, wl);
     for (var bx = -6; bx <= 6; bx += 3) px(g, sx + bx, fy - 4, 1, 2, bars);
     if (look.cage.glow && Math.sin(t * 3) > 0) { px(g, sx - 9, fy - 18, 1, 1, '#ffffff'); px(g, sx + 9, fy - 1, 1, 1, '#ffffff'); }
+    if (look.cage.aura) for (var au = 0; au < 9; au++) {   // motes rising around the cage
+      var ph = ((t || 0) * 0.55 + au / 9) % 1;
+      if (ph > 0.88) continue;
+      px(g, sx + Math.round(Math.sin(au * 2.4 + t * 1.7) * 11), fy - 1 - Math.round(ph * 28), 1, 1, look.cage.aura[au % look.cage.aura.length]);
+    }
     // The lever on the front rail, and the arm that pulls it.
     px(g, lbx - 1, lby - 1, 3, 2, '#3a3a3a');
     pline(g, lbx, lby - 1, lhx, lhy, '#c9ced6');
@@ -1885,9 +2313,10 @@
     var fx = sx + face * 8, fl = look.flag, wave = (Math.floor(t * 5) & 1) && o.moving;
     px(g, fx, fy - 25, 1, 7, '#c9ced6');
     var fx0 = face > 0 ? fx + 1 : fx - 4;
-    if (fl.rows) rowSprite(g, fl.rows, fl.pal, fx0, fy - 25, false);
+    var frw = frameOf(fl, t);
+    if (frw) rowSprite(g, frw, fl.pal, fx0, fy - 25, false, t);
     else px(g, fx0, fy - 25, 4, 3, o.team);
-    if (wave) px(g, face > 0 ? fx0 + 4 : fx0 - 1, fy - 24, 1, 1, fl.rows ? fl.pal[fl.rows[1].charAt(face > 0 ? 3 : 0)] : o.team);
+    if (wave) px(g, face > 0 ? fx0 + 4 : fx0 - 1, fy - 24, 1, 1, frw ? palCol(fl.pal[frw[1].charAt(face > 0 ? 3 : 0)], t, 1, 3) : o.team);
     // The pet, riding on the back of the roof.
     var pet = look.pet;
     if (pet.frames) {
@@ -1896,7 +2325,7 @@
       if (pet.fly) pyy -= 4 + Math.round(Math.sin(t * 3) * 1.5);
       else if (pet.hop && Math.floor(t * 2.5) % 3 === 0) pyy -= 1;
       if (pet.id === 'wisp') for (var w = 0; w < 3; w++) px(g, pxx + 1 - face * (w + 2), pyy + 1 + Math.round(Math.sin(t * 6 + w) * 1), 1, 1, w ? '#7a5ab0' : '#c9a6ff');
-      rowSprite(g, fr, pet.pal, pxx, pyy, face < 0);
+      rowSprite(g, fr, pet.pal, pxx, pyy, face < 0, t);
     }
   }
   window.MinedRig = { draw: drawRig, trailBit: trailBit };
@@ -1921,18 +2350,24 @@
       });
     });
     match.players.forEach(function (p) {
-      if (p.mOut && p.tn) src.push([SHAFT_X[p.i] + (p.i ? 1 : -1) * p.mx - camX, p.tn.y - camY - 11, 46, 1.05]);
+      if (p.mOut && p.tn) src.push([SHAFT_X[p.i] + (p.i ? 1 : -1) * p.mx - camX, footY(p.tn, p.mx - SHW) - camY - 11, 46, 1.05]);
       else src.push([SHAFT_X[p.i] - camX + (p.i ? -2 : 2), cageY(p) - camY - 11, 44, 1.0]);
-      var glow = p.look.pet.glow || p.look.cage.glow;    // a wisp or a crystal cage lights up the dark
+      var glow = p.look.pet.glow || p.look.cage.glow || p.look.hat.glow || p.look.face.glow;    // a wisp or a crystal cage lights up the dark
       if (glow) src.push([SHAFT_X[p.i] - camX + (p.i ? 4 : -4), cageY(p) - camY - 20, 26, 0.7]);
     });
     world.foes.forEach(function (f) { if (f.type.glow && f.claimed < 0) src.push([-camX, f.y - camY - 4, 20, 0.6]); });
     world.tunnels.forEach(function (tn) {
       if (!tn.active || tn.caved) return;
       var side = tn.si === 0 ? -1 : 1, x0 = SHAFT_X[tn.si] + side * SHW - camX, yy = tn.y - camY;
-      if (yy < -30 || yy > PH + 30) return;
-      for (var k = 1; k * tn.str <= tn.len - 3; k += 2) src.push([x0 + side * (k * tn.str + 1), yy - 12, 24, 0.55 + Math.sin(t * 9 + k) * 0.05]);
-      for (var vt = 2; vt < 5; vt++) if (veinU(tn, vt) > tn.len + 2) src.push([x0 + side * veinU(tn, vt), yy - 10, 8 + vt * 2, 0.35]);
+      if (yy < -30 - tn.deep || yy > PH + 30) return;
+      var LY = function (u) { return footY(tn, u) - camY; };
+      var gut = tn.danger || 0;   // lanterns gutter as the tunnel shakes
+      for (var k = 1; k * tn.str <= tn.len - 3; k += 2) src.push([x0 + side * (k * tn.str + 1), LY(k * tn.str - 3) - 12, 24, (0.55 + Math.sin(t * 9 + k) * 0.05) * (1 - Math.random() * gut * 0.55)]);
+      for (var vt = 2; vt < 5; vt++) if (veinU(tn, vt) > tn.len + 2) src.push([x0 + side * veinU(tn, vt), LY(veinU(tn, vt)) - 10, 8 + vt * 2, 0.35]);
+      tn.cavs.forEach(function (cv) {   // a cavern glows with its crystals
+        var k2 = clamp((performance.now() - cv.at) / 450, 0, 1);
+        src.push([x0 + side * (cv.u + 5), LY(cv.u) - 12, (24 + cv.tier * 6) * k2, 0.85]);
+      });
     });
     if (mouse.seen) src.push([mouse.x, mouse.y, T.world.lantern * (0.97 + Math.sin(t * 11) * 0.03), 1.25]);
     for (var s = 0; s < src.length; s++) {
@@ -2022,7 +2457,7 @@
   function drawNameTag(g, p) {
     var sx = SHAFT_X[p.i] - camX, fy = cageY(p) - camY;
     if (fy - 30 < hudTop() + 6 || fy > visH) return;
-    var name = p.isBot ? 'BOT' : (match.local ? p.name : 'YOU');
+    var name = p.isBot ? 'RIVAL' : (match.local ? p.name : 'YOU');
     ptext(g, name.slice(0, 10), sx, fy - 30, T.colors.players[p.i], 1, 'c');
   }
   function drawPops(g) {
@@ -2164,7 +2599,8 @@
     var other = match.players[1 - p.i], lead = Math.round(p.s - other.s), bits = [];
     var D = match.round && match.round.dig && match.state === 'playing' && !match.round.reveal ? match.round.dig[p.i] : null;
     if (D && D.started) {
-      if (D.caved) bits.push('Caved in!');
+      if (D.caved) bits.push(D.caved === 'caught' ? 'Caught!' : 'Caved in!');
+      else if (D.leaving && !D.done) bits.push('Heading out with ' + T.rarity[D.banked.tier].name);
       else if (D.done && D.banked) bits.push('Cashed out ' + T.rarity[D.banked.tier].name);
       else if (D.banked) bits.push('⛏ ' + D.tunnel.length + ' deep · ' + T.rarity[D.banked.tier].name);
       else if (!D.done) bits.push('⛏ Digging...');
@@ -2182,6 +2618,33 @@
     return '<span class="ore" title="' + R.name + '"><i style="background:' + R.color + '"></i>' + n + ' ' + R.name + '</span>';
   }
   window.MinedOreChip = oreChip;
+  // Ranked: what this match did to your rating and rank.
+  function rankResult(result, margin) {
+    var box = $('#rank-result'); if (!box) return;
+    if (!match.ranked || match.ranked.done) { box.classList.add('hidden'); return; }
+    match.ranked.done = true;
+    var R = window.Ranked, opp = match.ranked.opp, x = R.record(result, margin, opp);
+    var dl = '<span class="delta ' + (x.delta >= 0 ? 'up' : 'down') + '">' + (x.delta >= 0 ? '+' : '') + x.delta + '</span>';
+    var html = '<div class="rr-top">Ranked · vs ' + esc(opp.name) + ' ' + R.badge(opp.rating) + '</div>';
+    if (x.placing) {
+      var left = R.PLACEMENT - x.games;
+      html += '<div class="rr-main">Placement match ' + x.games + ' of ' + R.PLACEMENT + ' <span class="rr-sub">(rating ' + dl + ')</span></div>' +
+        '<div class="rr-sub">Your first ' + R.PLACEMENT + ' ranked games find your level. Play ' + left + ' more to reveal your rank.</div>';
+    }
+    else {
+      var k = x.rankAfter;
+      html += x.placed ? '<div class="promo">Placed: ' + R.badge(x.after) + '</div>'
+        : x.promoted ? '<div class="promo">Promoted to ' + R.badge(x.after) + '!</div>'
+        : x.demoted ? '<div class="demo">Dropped to ' + R.badge(x.after) + '</div>'
+        : '<div class="rr-main">' + R.badge(x.after) + '</div>';
+      html += '<div class="rank-bar" style="--rc:' + k.color + '"><div style="width:' + Math.round(k.progress * 100) + '%"></div></div>' +
+        '<div class="rr-sub">' + x.before + ' → ' + x.after + ' ' + dl + (k.next ? ' · ' + (k.next - x.after) + ' to next rank' : '') + '</div>';
+    }
+    if (x.rewards.length) html += '<div class="rr-sub">Rank reward: <span class="wallet center">' + x.rewards.map(function (rw) { return oreChip(rw[0], '+' + rw[1]); }).join('') + '</span></div>';
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+    if (x.promoted || x.placed) Chip.jingle();
+  }
   function finish() {
     if (!match || match.state === 'results') return;
     match.state = 'results';
@@ -2211,8 +2674,8 @@
     var haul = [0, 0, 0, 0, 0], extras = [];
     a.log.forEach(function (l) { if (l.tier >= 0) haul[l.tier]++; });
     if (!match.local && win === a) {
-      var bt = settings.difficulty === 'hard' ? 3 : settings.difficulty === 'normal' ? 2 : 1;
-      haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating the bot');
+      var bt = botProfile().beat;
+      haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating ' + esc(b.name));
     }
     if (match.daily && Cos.profile.daily !== dailyKey()) {
       Cos.profile.daily = dailyKey();
@@ -2220,9 +2683,11 @@
     }
     haul.forEach(function (n, t) { if (n) Cos.earn(t, n); });
     Cos.save();
+    rankResult(win === a ? 'win' : win ? 'loss' : 'tie', a.score - b.score);
     $('#haul').innerHTML = '<div class="haul-title">' + esc(a.name) + '\'s haul</div>' +
       '<div class="wallet">' + haul.map(function (n, t) { return n ? oreChip(t, '+' + n) : ''; }).join('') + '</div>' +
       (extras.length ? '<div class="haul-extra">' + extras.join(' · ') + '</div>' : '');
     $('#results').classList.remove('hidden');
+    if (window.Music) Music.play('menu');
   }
 })();

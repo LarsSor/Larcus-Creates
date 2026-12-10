@@ -54,24 +54,40 @@
   }
   function priceHtml(it) { return it.price ? oreChip(it.price[0], it.price[1]) : '<span class="free">Free</span>'; }
 
+  // Cheapest first, so the big-ticket items sit at the end of each tab.
+  function catList() {
+    return Cos.ITEMS.filter(function (it) { return it.cat === cat; })
+      .map(function (it, i) { return [it, i]; })
+      .sort(function (a, b) { return Cos.worth(a[0]) - Cos.worth(b[0]) || a[1] - b[1]; })
+      .map(function (p) { return p[0]; });
+  }
+  function rarHtml(it) {
+    if (!it.price) return '';
+    var r = Cos.rarity(it);
+    return '<span class="rar" style="color:' + r.color + '">' + r.name + '</span>';
+  }
   function renderItems() {
-    var list = Cos.ITEMS.filter(function (it) { return it.cat === cat; });
+    var list = catList();
     $('#shop-items').innerHTML = list.map(function (it, k) {
       var own = Cos.owns(it), on = Cos.profile.equip[it.cat] === it.id, sel = picked === it;
-      var tag = on ? '<span class="tag on">Wearing</span>' : own ? '<span class="tag">Owned</span>' : priceHtml(it);
-      return '<button class="item' + (sel ? ' sel' : '') + (on ? ' on' : '') + (!own && !Cos.canAfford(it) ? ' poor' : '') + '" data-k="' + k + '">' +
-        '<canvas class="thumb" width="26" height="30"></canvas><span class="iname">' + esc(it.name) + '</span>' + tag + '</button>';
+      var tag = on ? '<span class="tag on">' + (cat === 'title' ? 'Showing' : 'Wearing') + '</span>' : own ? '<span class="tag">Owned</span>' : priceHtml(it);
+      var r = it.price ? Cos.rarity(it) : null;
+      var pic = cat === 'title' ? '<span class="title-chip">' + esc(it.text || '—') + '</span>' : '<canvas class="thumb" width="26" height="34"></canvas>';
+      return '<button class="item' + (sel ? ' sel' : '') + (on ? ' on' : '') + (!own && !Cos.canAfford(it) ? ' poor' : '') +
+        (r ? ' r-' + r.name.toLowerCase() : '') + '" data-k="' + k + '"' + (r ? ' style="--rar:' + r.color + '"' : '') + '>' +
+        pic + '<span class="iname">' + esc(it.name) + '</span>' + rarHtml(it) + tag + '</button>';
     }).join('');
     // Each card shows a tiny miner wearing that item.
     $('#shop-items').querySelectorAll('.item').forEach(function (b) {
-      var it = list[+b.dataset.k], c = b.querySelector('canvas'), x = c.getContext('2d');
-      c.style.width = 26 * 3 + 'px'; c.style.height = 30 * 3 + 'px';
-      Rig.draw(x, 12, 29, { face: 1, team: T.colors.players[0], look: lookWith(it), t: 0.3, now: 0, L: 0 });
+      var it = list[+b.dataset.k], c = b.querySelector('canvas'); if (!c) return;
+      var x = c.getContext('2d');
+      c.style.width = 26 * 3 + 'px'; c.style.height = 34 * 3 + 'px';
+      Rig.draw(x, 12, 33, { face: 1, team: T.colors.players[0], look: lookWith(it), t: 0.3, now: 0, L: 0 });
     });
   }
   $('#shop-items').addEventListener('click', function (e) {
     var b = e.target.closest('.item'); if (!b) return;
-    var list = Cos.ITEMS.filter(function (it) { return it.cat === cat; });
+    var list = catList();
     var it = list[+b.dataset.k];
     if (Cos.owns(it)) { Cos.equip(it); picked = null; Chip.good(); }   // owned: put it on
     else { picked = it; Chip.blip(); }                                  // not yet: try it on
@@ -82,16 +98,25 @@
   function renderPick() {
     var it = picked || Cos.item(cat, Cos.profile.equip[cat]);
     $('#pick-name').textContent = it.name;
+    $('#pick-rar').innerHTML = rarHtml(it);
+    $('#pick-title').textContent = it.cat === 'title' ? (it.text || '') : '';
     $('#pick-desc').textContent = it.desc || '';
-    var btn = $('#pick-buy');
+    var btn = $('#pick-buy'), prog = $('#pick-prog');
     if (picked && !Cos.owns(picked)) {
       btn.classList.remove('hidden');
       btn.disabled = !Cos.canAfford(picked);
       btn.innerHTML = (Cos.canAfford(picked) ? 'Buy for ' : 'Need ') + priceHtml(picked);
-      $('#pick-note').textContent = Cos.canAfford(picked) ? 'Trying it on. Like it?' : 'Not enough ore yet. Dig more, or use the smelter.';
+      // How far along you are, counting what the smelter could make from your lower ores.
+      var pc = Cos.progress(picked), ok = Cos.canAfford(picked);
+      prog.classList.toggle('hidden', ok);
+      prog.querySelector('div').style.width = Math.round(pc * 100) + '%';
+      prog.querySelector('span').textContent = Math.floor(pc * 100) + '% of the way there';
+      $('#pick-note').textContent = ok ? 'Trying it on. Like it?' :
+        pc >= 1 ? 'You have enough ore: smelt it up to ' + T.rarity[picked.price[0]].name + ' below.' :
+        Cos.worth(picked) >= 10 ? 'A long dig. Keep cashing out deep veins.' : 'Not enough ore yet. Dig more, or use the smelter.';
     } else {
-      btn.classList.add('hidden');
-      $('#pick-note').textContent = 'Wearing it. Click an item to try it on.';
+      btn.classList.add('hidden'); prog.classList.add('hidden');
+      $('#pick-note').textContent = cat === 'title' ? 'Shown under your name in matches. Click a title to try it.' : 'Wearing it. Click an item to try it on.';
     }
   }
   $('#pick-buy').addEventListener('click', function () {

@@ -54,7 +54,11 @@ window.THEME = {
     streakBonus: 5,    // per valid answer in a row...
     streakCap: 5,      // ...up to this many
     quickBonus: 10,     // for answering quickly
-    quickSeconds: 6    // "quickly" means within this many seconds
+    quickSeconds: 6,   // "quickly" means within this many seconds
+    // When the round's clock runs out the mine comes down. Cashing out means hauling
+    // your ore back to the cage, at this many veins' worth of tunnel per second, so
+    // the deeper you are the earlier you have to leave (Coal ~1 s, Gold ~3.5 s).
+    carryPace: 1.1
   },
 
 
