@@ -204,6 +204,8 @@ window.Cosmetics = (function () {
   var START_ORES = [15, 6, 2, 0, 0];   // a little stash to start with
   var SMELT = 4;                       // this many of one ore make one of the next
 
+  // You can wear an item if it's free or you own it.
+  function wearable(c, id, owned) { var it = BY[c + ':' + id]; return !!it && (!it.price || !!owned[c + ':' + id]); }
   function fresh() { return { ores: START_ORES.slice(), owned: {}, equip: JSON.parse(JSON.stringify(DEFAULT)), daily: '' }; }
   var profile = fresh();
   try {
@@ -215,7 +217,7 @@ window.Cosmetics = (function () {
       if (saved.ranked) profile.ranked = saved.ranked;   // your rank (js/ranked.js)
       profile.owner = saved.owner || null;               // the account it belongs to (js/cloud.js), or null for a guest
       profile.savedAt = saved.savedAt || 0;
-      for (var c in DEFAULT) if (saved.equip && BY[c + ':' + saved.equip[c]]) profile.equip[c] = saved.equip[c];
+      for (var c in DEFAULT) if (saved.equip && wearable(c, saved.equip[c], profile.owned)) profile.equip[c] = saved.equip[c];
     }
   } catch (e) { /* no storage: play with a fresh stash */ }
 
@@ -244,7 +246,7 @@ window.Cosmetics = (function () {
     profile.daily = d.daily || '';
     if (d.ranked) profile.ranked = d.ranked; else delete profile.ranked;
     profile.equip = JSON.parse(JSON.stringify(DEFAULT));
-    for (var c in DEFAULT) if (d.equip && BY[c + ':' + d.equip[c]]) profile.equip[c] = d.equip[c];
+    for (var c in DEFAULT) if (d.equip && wearable(c, d.equip[c], profile.owned)) profile.equip[c] = d.equip[c];
     profile.savedAt = d.savedAt || 0;
     profile.owner = owner || null;
     store();
