@@ -121,12 +121,11 @@
   document.title = T.gameTitle + (T.subtitle ? ' - ' + T.subtitle : '');
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
-  // Today's weather above the mine (js/weather.js), checked again each minute in case midnight passes.
-  function weatherLine() {
+  // The weather above the mine for this visit (js/weather.js).
+  (function () {
     var el = $('#weather-line'), w = window.MinedDay && MinedDay.weather();
-    if (el && w) el.textContent = 'Above the mine today: ' + w.name;
-  }
-  weatherLine(); setInterval(weatherLine, 60000);
+    if (el && w) el.textContent = 'Above the mine: ' + w.name;
+  })();
 
   document.querySelectorAll('.group').forEach(function (g) {
     g.addEventListener('click', function (e) {
@@ -279,14 +278,19 @@
   var GRASS = rgb(C.grass), GRASS_D = rgb(C.grassDark), SKY0 = rgb(C.sky[0]), SKY1 = rgb(C.sky[1]);
   var MOUNT = rgb(C.mountain), HILL = rgb(C.hill), PINE = rgb(C.pine);
   var CLOUD = [255, 255, 255], CLOUDS = 0.68, WX = { key: 'sunny' }, CAP = SNOW;
-  // Today's weather (js/weather.js) recolours the sky, clouds and land before a match paints its tiles.
+  // This visit's weather (js/weather.js) recolours the sky, clouds and land before a match paints its tiles.
   function applyWeather() {
-    WX = window.MinedDay ? MinedDay.weather() : { key: 'sunny', sky: C.sky, clouds: 0.68, cloud: '#ffffff', land: 1 };
-    var k = WX.land;
-    function dim(c) { var v = rgb(c); return [v[0] * k, v[1] * k, v[2] * k]; }
+    WX = window.MinedDay ? MinedDay.weather() : { key: 'clear', sky: C.sky, clouds: 0.68, cloud: '#ffffff', land: 1 };
+    var k = WX.land, tt = WX.tint, tc = tt ? rgb(tt[0]) : null;
+    function dim(c) {
+      var v = rgb(c);
+      if (tc) v = [lerp(v[0], tc[0], tt[1]), lerp(v[1], tc[1], tt[1]), lerp(v[2], tc[2], tt[1])];
+      return [v[0] * k, v[1] * k, v[2] * k];
+    }
     SKY0 = rgb(WX.sky[0]); SKY1 = rgb(WX.sky[1]); CLOUD = rgb(WX.cloud); CLOUDS = WX.clouds;
     MOUNT = dim(C.mountain); HILL = WX.snowy ? rgb('#d3dde9') : dim(C.hill); PINE = dim(C.pine); CAP = dim('#eef4ff');
-    GRASS = WX.snowy ? rgb('#eef4ff') : dim(C.grass); GRASS_D = WX.snowy ? rgb('#c3d0e2') : dim(C.grassDark);
+    GRASS = WX.snowy ? rgb('#eef4ff') : WX.icy ? rgb('#d2ebf8') : dim(C.grass);
+    GRASS_D = WX.snowy ? rgb('#c3d0e2') : WX.icy ? rgb('#9cc3dc') : dim(C.grassDark);
   }
   var WATER = rgb(C.water), LAVA = rgb(C.lava), LAVA_HI = rgb('#ffd23f'), LAVA_D = rgb('#b3261a');
   var BONECOL = rgb('#e8dcc0'), ROOT = rgb('#3b2414'), FLAME = rgb('#ffcf5a'), METAL = rgb('#3a3d44');
@@ -1992,36 +1996,37 @@
   }
 
   /*
-    Weather above the mine: rain, snow, fog and lightning are drawn over the
-    sky each frame; only what's above the grass shows. Drops are worked out
-    from the clock, so nothing needs to be stored.
+    Weather above the mine (js/weather.js), drawn over the sky each frame; only
+    what's above the grass shows. Everything is worked out from the clock, so
+    nothing needs to be stored. It's scenery only.
   */
   function drawWeather(g, t) {
     if (camY > 8) return;
-    var i, n, x, y, wx, wy;
-    if (WX.rain || WX.snow) {
-      var snow = !!WX.snow, lots = WX.rain || WX.snow;
-      n = Math.round((snow ? 110 : 80) * lots * PW / 300);
-      g.fillStyle = snow ? 'rgba(255,255,255,0.9)' : 'rgba(190,210,235,0.55)';
-      for (i = 0; i < n; i++) {
-        var fall = snow ? 14 + hash(i, 2, 61) * 10 : 150 + hash(i, 2, 61) * 60, span = PH + 40;
-        y = mod(hash(i, 1, 61) * span + t * fall, span) - 20;
-        x = mod(hash(i, 3, 61) * PW + (snow ? Math.sin(t * 0.9 + i) * 3 : -y * 0.18), PW);
-        wx = Math.round(x + camX); wy = Math.round(y + camY);
-        if (wy >= groundY(wx) - 1) continue;
-        if (snow) g.fillRect(Math.round(x), Math.round(y), 1, 1);
-        else { g.fillRect(Math.round(x), Math.round(y), 1, 2); g.fillRect(Math.round(x) - 1, Math.round(y) + 2, 1, 2); }
-      }
+    var sky = clamp(-camY, 0, PH), i, x, y;   // sky = screen rows above the grass line
+    if (sky <= 0) return;
+    if (WX.tornado) drawTornado(g, t);
+    if (WX.meteors) drawMeteors(g, t, sky);
+    (WX.fall || []).forEach(function (L, li) { drawFall(g, L, li, t); });
+    if (WX.puddles || WX.prints || WX.glints || WX.splash) drawGround(g, t);
+    if (WX.haze) {
+      var hz = WX.haze, ha = hz[3] * (0.85 + Math.sin(t * 0.7) * 0.15);
+      g.fillStyle = 'rgba(' + hz[0] + ',' + hz[1] + ',' + hz[2] + ',' + ha.toFixed(3) + ')'; g.fillRect(0, 0, PW, sky);
     }
-    var sky = clamp(-camY, 0, PH);           // screen rows that are above the grass line
-    if (WX.fog && sky > 0) {
+    if (WX.fog) {
       for (y = Math.max(0, sky - 70); y < sky; y += 2) {
         var u = (y - (sky - 70)) / 70, a = WX.fog * Math.sin(u * Math.PI * 0.9 + 0.1) * (0.85 + Math.sin(t * 0.4 + y * 0.3) * 0.15);
         if (a <= 0) continue;
         g.fillStyle = 'rgba(222,227,232,' + a.toFixed(3) + ')'; g.fillRect(0, y, PW, 2);
       }
     }
-    if (WX.lightning && sky > 0) {
+    // Heat shimmer: the rows just above the ground wobble sideways.
+    if (WX.shimmer) {
+      for (y = Math.max(0, sky - 34); y < sky - 1; y++) {
+        var off = Math.round(Math.sin(t * 6 + y * 0.9) * 0.8 * (1 - (sky - y) / 40));
+        if (off) g.drawImage(g.canvas, 0, y, PW, 1, off, y, PW, 1);
+      }
+    }
+    if (WX.lightning) {
       var k = Math.floor(t / 7), ph = t - k * 7 - hash(k, 1, 77) * 4;   // one strike somewhere in each 7 seconds
       if (ph > 0 && ph < 0.32) {
         var on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
@@ -2038,6 +2043,90 @@
         }
       }
     }
+  }
+  // One layer of rain, snow, hail, sand or leaves.
+  function drawFall(g, L, li, t) {
+    var n = Math.round(L.n * PW / 300), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7;
+    if (L.color) g.fillStyle = L.color;
+    for (var i = 0; i < n; i++) {
+      var vy = L.v[0] + hash(i, 2, s) * (L.v[1] - L.v[0]);
+      var y = mod(hash(i, 1, s) * span + t * vy + (L.sway ? Math.cos(t * 1.3 + i) * L.sway : 0), span) - 20;
+      var x = mod(hash(i, 3, s) * PW + t * vx * (0.8 + hash(i, 4, s) * 0.4) + (L.sway ? Math.sin(t * 0.9 + i) * L.sway : 0), PW);
+      var rx = Math.round(x), ry = Math.round(y);
+      if (ry + camY >= groundY(rx + camX) - 1) continue;
+      if (L.colors) g.fillStyle = L.colors[i % L.colors.length];
+      if (L.len > 1) {
+        var m = Math.hypot(vx, vy) || 1, dx = vx / m, dy = vy / m;
+        for (var j = 0; j < L.len; j++) g.fillRect(Math.round(x - dx * j), Math.round(y - dy * j), 1, 1);
+      } else g.fillRect(rx, ry, L.size ? L.size[0] : 1, L.size ? L.size[1] : 1);
+    }
+  }
+  function nearShaft(x) { return Math.abs(x - SHAFT_X[0]) <= SHW + 1 || Math.abs(x - SHAFT_X[1]) <= SHW + 1; }
+  // Puddles, footprints, icy glints and splashes on the grass line.
+  function drawGround(g, t) {
+    var i, x, sx, sy, k;
+    if (WX.puddles) {
+      [-131, -101, -66, -3, 62, 97, 124].forEach(function (px0, j) {
+        var w = 5 + Math.floor(hash(j, 1, 95) * 5);
+        sx = px0 - camX; sy = groundY(px0) - camY;
+        g.fillStyle = 'rgba(105,135,180,0.95)'; g.fillRect(sx, sy, w, 1);
+        g.fillStyle = 'rgba(205,222,245,0.9)'; g.fillRect(sx + mod(Math.floor(t * 3 + j * 2), w), sy, 1, 1);
+      });
+    }
+    if (WX.prints) {
+      g.fillStyle = 'rgba(140,156,184,1)';
+      for (x = 49; x <= 64; x += 3) { g.fillRect(x - camX, -camY, 1, 1); g.fillRect(-x - 1 - camX, -camY, 1, 1); }
+    }
+    if (WX.glints) {
+      k = Math.floor(t * 3);
+      g.fillStyle = '#ffffff';
+      for (i = 0; i < 12; i++) {
+        x = Math.round(camX + hash(k, i, 96) * PW);
+        if (!nearShaft(x)) g.fillRect(x - camX, groundY(x) - camY, 1, 1);
+      }
+    }
+    if (WX.splash) {
+      k = Math.floor(t * 10);
+      g.fillStyle = WX.splash;
+      for (i = 0; i < 14; i++) {
+        x = Math.round(camX + hash(k, i, 91) * PW);
+        if (nearShaft(x)) continue;
+        sx = x - camX; sy = groundY(x) - camY - 1;
+        if (WX.bounce) g.fillRect(sx + (hash(k, i, 92) < 0.5 ? -1 : 1), sy - 1 - Math.floor(hash(k, i, 93) * 2), 1, 1);   // hail hops back up
+        else { g.fillRect(sx - 1, sy, 1, 1); g.fillRect(sx + 1, sy, 1, 1); }
+      }
+    }
+  }
+  // A twister wandering on the far side of the valley, well away from the mine.
+  function drawTornado(g, t) {
+    var tx = 122 + Math.sin(t * 0.08) * 14, base = groundY(Math.round(tx)), top = -74, yy;
+    for (yy = top; yy <= base; yy++) {
+      var f = (yy - top) / (base - top), w = lerp(13, 1.5, Math.pow(f, 0.7));
+      var cx = tx + Math.sin(t * 3 + yy * 0.15) * 2 * f - f * 5;
+      g.fillStyle = ((yy + Math.floor(t * 18)) % 4 === 0) ? 'rgba(120,128,122,0.9)' : 'rgba(78,84,82,0.85)';
+      g.fillRect(Math.round(cx - w - camX), yy - camY, Math.round(w * 2), 1);
+    }
+    g.fillStyle = 'rgba(120,100,80,0.5)'; g.fillRect(Math.round(tx - 14 - camX), base - 3 - camY, 22, 3);
+    g.fillStyle = '#5a4630';
+    for (var j = 0; j < 10; j++) {
+      var an = t * 5 + j * 0.63;
+      g.fillRect(Math.round(tx - 5 + Math.cos(an) * (6 + j % 3 * 3) - camX), Math.round(base - 3 - (j % 5) * 2 + Math.sin(an) * 2 - camY), 1, 1);
+    }
+  }
+  // Shooting stars streaking across a night sky.
+  function drawMeteors(g, t, sky) {
+    [[0.6, 0], [0.9, 40], [1.4, 80]].forEach(function (st) {
+      var per = st[0], k = Math.floor(t / per), ph = t - k * per;
+      if (ph > 0.5) return;
+      var sx = hash(k, 1, 93 + st[1]) * PW * 1.2, sy = sky * (0.3 + hash(k, 2, 93 + st[1]) * 0.35);   // below the HUD, above the hills
+      var hx = sx - ph * 150, hy = sy + ph * 80;
+      for (var j = 0; j < 16; j++) {
+        var x = Math.round(hx + j * 1.7), y = Math.round(hy - j * 0.9);
+        if (y < 0 || y + camY >= -(4 + noise((x + camX) / 27, 2.2, 6) * 18) - 2) continue;   // gone behind the near hills
+        g.fillStyle = 'rgba(255,250,225,' + (0.95 * (1 - j / 16) * (1 - ph * 1.4)).toFixed(3) + ')';
+        g.fillRect(x, y, j < 3 ? 2 : 1, 1);
+      }
+    });
   }
   // Northern lights: soft green and violet curtains that sway across the night sky.
   function drawAurora(g, t) {

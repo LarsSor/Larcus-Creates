@@ -3,11 +3,12 @@
 
   "Today" is the date in Toronto (Eastern time, EST in winter and EDT in
   summer), so every miner in the world flips to a new day at the same moment:
-  midnight Eastern. The Daily 7 and the weather both use it.
+  midnight Eastern. The Daily 7 uses it.
 
-  The weather is picked from the day number alone, so everyone gets the same
-  sky on the same day. The season decides what's possible (no thunderstorms in
-  January, no snow in July).
+  The weather is new each time someone opens MINED: picked at random when the
+  page loads (never the same as their last visit) and kept until they leave.
+  The season decides what's possible (no thunderstorms in January, no snow in
+  July).
 */
 (function () {
   'use strict';
@@ -29,51 +30,88 @@
     }
   }
 
-  // sky: top and bottom colours. clouds: how much sky is cloud (lower = more).
-  // land: how bright the hills and grass are. The rest switch effects on.
+  /*
+    sky: top and bottom colours. clouds: how much sky is cloud (lower = more).
+    land: how bright the hills and grass are; tint: blend the land toward a colour.
+    fall: layers of things falling or blowing past (n per 300 px of screen,
+    v = fall speed range, drift = sideways speed, sway, len = streak length).
+    The rest switch effects on. It's all scenery: the weather never changes the game.
+  */
+  var RAIN = 'rgba(190,210,235,0.55)', WHITE = 'rgba(255,255,255,0.9)';
   var KINDS = {
-    sunny:  { name: 'Sunny',           sky: ['#3d7fd6', '#bfe6ff'], clouds: 0.68, cloud: '#ffffff', land: 1 },
-    cloudy: { name: 'Cloudy',          sky: ['#6f86a6', '#c8d4e2'], clouds: 0.56, cloud: '#e9edf3', land: 0.88 },
-    fog:    { name: 'Foggy',           sky: ['#95a1ae', '#d6dbe0'], clouds: 0.62, cloud: '#e4e8ec', land: 0.85, fog: 0.55 },
-    rain:   { name: 'Rain',            sky: ['#4d5f77', '#9aa8b9'], clouds: 0.52, cloud: '#b3bcc8', land: 0.78, rain: 1 },
-    storm:  { name: 'Thunderstorm',    sky: ['#262d3c', '#596579'], clouds: 0.48, cloud: '#7b8495', land: 0.62, rain: 1.8, lightning: true },
-    snow:   { name: 'Snow',            sky: ['#8ea2bc', '#e2eaf3'], clouds: 0.56, cloud: '#f3f6fa', land: 0.92, snow: 1, snowy: true },
-    aurora: { name: 'Northern lights', sky: ['#050a1c', '#1b2948'], clouds: 0.8,  cloud: '#2a3550', land: 0.42, aurora: true, stars: true }
+    clear:    { name: 'Clear',          sky: ['#3d7fd6', '#bfe6ff'], clouds: 0.68, cloud: '#ffffff', land: 1 },
+    overcast: { name: 'Overcast',       sky: ['#66768c', '#b6c0cc'], clouds: 0.5,  cloud: '#cdd3db', land: 0.8 },
+    fog:      { name: 'Foggy',          sky: ['#95a1ae', '#d6dbe0'], clouds: 0.62, cloud: '#e4e8ec', land: 0.85, fog: 0.55 },
+    windy:    { name: 'Windy',          sky: ['#4a86d0', '#c4e2f7'], clouds: 0.64, cloud: '#ffffff', land: 1,
+                fall: [{ n: 34, v: [4, 18], drift: 120, sway: 5, len: 1, size: [2, 1], colors: ['#c58a3a', '#8f5a24', '#79a83f', '#d9b04a'] },
+                       { n: 18, v: [0, 3], drift: 230, len: 7, color: 'rgba(255,255,255,0.35)' }] },
+    rain:     { name: 'Rain',           sky: ['#4d5f77', '#9aa8b9'], clouds: 0.52, cloud: '#b3bcc8', land: 0.78, puddles: true, splash: RAIN,
+                fall: [{ n: 80, v: [150, 210], drift: -30, len: 4, color: RAIN }] },
+    storm:    { name: 'Thunderstorm',   sky: ['#262d3c', '#596579'], clouds: 0.48, cloud: '#7b8495', land: 0.62, puddles: true, splash: RAIN, lightning: true,
+                fall: [{ n: 150, v: [190, 250], drift: -60, len: 5, color: RAIN }] },
+    hail:     { name: 'Hail',           sky: ['#55606f', '#a7b0bb'], clouds: 0.5,  cloud: '#c3c9d1', land: 0.8, splash: 'rgba(245,250,255,0.95)', bounce: true,
+                fall: [{ n: 70, v: [170, 230], drift: -12, len: 2, color: 'rgba(240,248,255,0.95)' },
+                       { n: 30, v: [150, 200], drift: -20, len: 3, color: RAIN }] },
+    snow:     { name: 'Snow',           sky: ['#8ea2bc', '#e2eaf3'], clouds: 0.56, cloud: '#f3f6fa', land: 0.92, snowy: true, prints: true,
+                fall: [{ n: 120, v: [14, 24], sway: 3, len: 1, color: WHITE }] },
+    blizzard: { name: 'Blizzard',       sky: ['#9aa9bb', '#dfe6ee'], clouds: 0.5,  cloud: '#eef2f6', land: 0.85, snowy: true, haze: [232, 238, 245, 0.42],
+                fall: [{ n: 260, v: [40, 70], drift: -150, sway: 2, len: 3, color: 'rgba(255,255,255,0.95)' },
+                       { n: 80, v: [30, 60], drift: -170, sway: 2, len: 2, color: 'rgba(150,170,195,0.7)' }] },
+    ice:      { name: 'Ice storm',      sky: ['#5d6f86', '#b6c4d3'], clouds: 0.52, cloud: '#c9d3de', land: 0.85, icy: true, tint: ['#bfe3f5', 0.4], glints: true, splash: 'rgba(215,240,255,0.9)',
+                fall: [{ n: 90, v: [140, 190], drift: -20, len: 3, color: 'rgba(210,235,255,0.7)' }] },
+    sand:     { name: 'Sandstorm',      sky: ['#b8743a', '#e7b878'], clouds: 0.58, cloud: '#e9c493', land: 0.8, tint: ['#c9925a', 0.4], haze: [214, 150, 80, 0.3],
+                fall: [{ n: 200, v: [4, 16], drift: -170, sway: 3, len: 2, color: 'rgba(232,182,112,0.75)' },
+                       { n: 90, v: [2, 10], drift: -200, sway: 2, len: 3, color: 'rgba(150,92,40,0.75)' }] },
+    heat:     { name: 'Heat wave',      sky: ['#4f8fd8', '#ffe2a8'], clouds: 0.76, cloud: '#fff8e8', land: 1, tint: ['#c9b25a', 0.3], shimmer: true },
+    tornado:  { name: 'Tornado',        sky: ['#3e4a3f', '#8c9a86'], clouds: 0.48, cloud: '#6f7a70', land: 0.7, tornado: true,
+                fall: [{ n: 40, v: [150, 200], drift: -50, len: 4, color: RAIN },
+                       { n: 16, v: [4, 14], drift: 140, sway: 6, len: 1, size: [2, 1], colors: ['#6b4a2a', '#4f5a3a'] }] },
+    meteors:  { name: 'Meteor shower',  sky: ['#04071a', '#182446'], clouds: 0.82, cloud: '#252f48', land: 0.42, stars: true, meteors: true },
+    aurora:   { name: 'Northern lights', sky: ['#050a1c', '#1b2948'], clouds: 0.8, cloud: '#2a3550', land: 0.42, aurora: true, stars: true }
   };
 
   // How likely each kind is in a given month (1-12).
   function weights(m) {
-    var winter = m === 12 || m <= 2, cold = m >= 11 || m <= 3;
+    var winter = m === 12 || m <= 2, cold = m >= 11 || m <= 3, summer = m >= 6 && m <= 8;
     return {
-      sunny: 30, cloudy: 20, fog: 8,
-      rain: m >= 3 && m <= 11 ? 18 : 0,
-      storm: m >= 5 && m <= 9 ? 9 : 0,
-      snow: winter ? 30 : cold ? 14 : 0,
+      clear: 26, overcast: 16, fog: 7, windy: 8,
+      rain: m >= 3 && m <= 11 ? 16 : 0,
+      storm: m >= 5 && m <= 9 ? 8 : 0,
+      hail: m >= 4 && m <= 9 ? 4 : 0,
+      heat: summer ? 6 : 0,
+      tornado: m >= 5 && m <= 8 ? 2 : 0,
+      snow: winter ? 24 : cold ? 10 : 0,
+      blizzard: winter ? 7 : cold ? 3 : 0,
+      ice: winter ? 5 : cold ? 2 : 0,
+      sand: 1.5,
+      meteors: m === 8 || m === 12 ? 5 : 2,
       aurora: m >= 10 || m <= 3 ? 5 : 1
     };
   }
 
-  function mix(n) {
-    n = (n ^ 61) ^ (n >>> 16);
-    n = Math.imul(n, 9); n ^= n >>> 4;
-    n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15;
-    return (n >>> 0) / 4294967296;
-  }
-
-  function weatherFor(e) {
-    var w = weights(e.month), tot = 0, k;
+  // r (0..1) picks a kind for the month; skip leaves one kind out.
+  function pick(month, r, skip) {
+    var w = weights(month), tot = 0, k, last;
+    if (skip && w[skip] !== undefined) w[skip] = 0;
     for (k in w) tot += w[k];
-    var r = mix(e.day * 2654435761 + 7) * tot;
-    for (k in w) { r -= w[k]; if (r < 0) break; }
-    var spec = KINDS[k], out = { key: k, day: e.day };
+    r *= tot;
+    for (k in w) { if (!w[k]) continue; last = k; r -= w[k]; if (r < 0) break; }
+    var spec = KINDS[last], out = { key: last };
     for (var f in spec) out[f] = spec[f];
     return out;
   }
 
+  // This visit's weather, different from the last visit's when we can remember it.
+  var KEY = 'mined-last-weather', prev = '';
+  try { prev = localStorage.getItem(KEY) || ''; } catch (e) { /* private mode */ }
+  var visit = pick(eastern().month, Math.random(), prev);
+  try { localStorage.setItem(KEY, visit.key); } catch (e) { /* private mode */ }
+
   window.MinedDay = {
     zone: ZONE,
     today: function () { return eastern().day; },
-    weather: function (now) { return weatherFor(eastern(now)); },
+    weather: function () { return visit; },
+    pick: pick,
     kinds: KINDS
   };
 })();
