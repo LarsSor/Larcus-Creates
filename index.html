@@ -31,6 +31,10 @@
         </div>
         <!-- Today's Daily Mineshaft at a glance, with the leaderboard (js/daily.js) -->
         <div id="daily-strip" class="daily-strip hidden"></div>
+        <!-- Tournaments with your friends (js/cups.js) -->
+        <div id="cup-strip" class="daily-strip cup-strip hidden"></div>
+        <!-- A live party bracket you're in, or an invite to one (js/party.js) -->
+        <div id="party-strip" class="daily-strip cup-strip party-strip hidden"></div>
         <div class="casual-title">Casual</div>
 
         <div class="opt">
@@ -175,6 +179,10 @@
     <div id="friends-modal" class="acct-modal hidden"><div class="acct-box fr-box"><div class="fr-body"></div></div></div>
     <!-- The Daily Mineshaft leaderboard (js/daily.js) -->
     <div id="daily-modal" class="acct-modal hidden"><div class="acct-box fr-box db-box"><div class="db-body"></div></div></div>
+    <!-- Hosted tournaments: yours, their standings, hosting one (js/cups.js) -->
+    <div id="cup-modal" class="acct-modal hidden"><div class="acct-box fr-box db-box"><div class="cup-body"></div></div></div>
+    <!-- Party brackets: join with a code, the lobby, the bracket (js/party.js) -->
+    <div id="party-modal" class="acct-modal hidden"><div class="acct-box fr-box db-box party-box"><div class="party-body"></div></div></div>
     <div id="challenge-pop" class="challenge-pop hidden" role="alert"></div>
 
   </div>
@@ -207,5 +215,7 @@
   <script src="js/cloud.js"></script>
   <script src="js/friends.js"></script>
   <script src="js/daily.js"></script>
+  <script src="js/cups.js"></script>
+  <script src="js/party.js"></script>
 </body>
 </html>

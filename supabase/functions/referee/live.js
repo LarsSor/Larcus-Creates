@@ -16,6 +16,15 @@
 //
 // The Daily Mineshaft (mode 'daily') uses the same rules with one seat: the
 // day's 7 prompts (dailyPrompts, the same for everyone) against the clock.
+// A hosted free-for-all tournament is the same: one seat, the tournament's
+// prompts, the leader's finished run digging beside you as a ghost.
+//
+// 2v2 (team 'combined' or 'relay'), four players: 0 and 1 are a team, 2 and 3 the other.
+//   Combined: a tunnel (seat) each, the same rules as 1v1; a team scores both its
+//     tunnels, and you may not dig an answer your teammate has already dug this round.
+//   Relay: one tunnel (seat) per team. Teammates take turns to dig (who starts swaps
+//     each round), a cave-in buries the team's haul, and cashing out needs both
+//     teammates to press it (a dig in between starts the vote again).
 
 export const ROUND_MS = 30000;   // the clock (js/theme.js round.seconds)
 export const GRACE_MS = 1500;    // a little slack for the trip to the server
@@ -40,23 +49,40 @@ export function parseMode(mode) {
 }
 
 function seat() { return { dig: [], banked: -1, done: false, result: null, score: 0 }; }
+function freshSeats(st, n) {
+  return Array.from({ length: n }, () => (st.team === 'relay' ? { ...seat(), turn: st.round % 2, votes: [false, false] } : seat()));
+}
+const seatOf = (st, me) => (st.team === 'relay' ? me >> 1 : me);                       // a player's tunnel
+const sideOf = (st, i) => (st.team === 'combined' ? i >> 1 : i);                        // a tunnel's team (or player)
+// Points by side: by team in 2v2, by player otherwise.
+export function sideScores(st) {
+  return st.team === 'combined' ? [st.scores[0] + st.scores[1], st.scores[2] + st.scores[3]] : st.scores.slice();
+}
 
 // A new match: pick the prompts (the same for both players), first round soon.
-// A daily run passes its prompts (picked) and has one seat.
-export function start(mode, prompts, now, rnd = Math.random, picked = null) {
+// A solo run (the Daily Mineshaft, a hosted tournament) passes its prompts (picked) and has one seat.
+export function pickPrompts(mode, prompts, rnd = Math.random) {
   const m = parseMode(mode);
   if (!m) throw new Error('Unknown mode');
-  if (!picked) {
-    let pool = prompts.filter(p => m.topic === 'mixed' || p.cat === m.topic);
-    if (pool.length < m.count) pool = prompts;
-    picked = shuffle(pool, rnd).slice(0, m.count).map(p => p.q);
-  }
-  const at = now + FIRST_MS, n = mode === 'daily' ? 1 : 2;
-  return {
+  let pool = prompts.filter(p => m.topic === 'mixed' || p.cat === m.topic);
+  if (pool.length < m.count) pool = prompts;
+  return shuffle(pool, rnd).slice(0, m.count).map(p => p.q);
+}
+// ko: a knockout (party bracket) match, which can't end in a tie (see reveal).
+// team: 'combined' or 'relay' for 2v2 (four players), else null.
+export function start(mode, prompts, now, rnd = Math.random, picked = null, seats = 0, ko = false, team = null) {
+  const m = parseMode(mode);
+  if (!m) throw new Error('Unknown mode');
+  if (!picked) picked = pickPrompts(mode, prompts, rnd);
+  const at = now + FIRST_MS, n = team === 'combined' ? 4 : team === 'relay' ? 2 : seats || (mode === 'daily' ? 1 : 2);
+  const st = {
     v: 1, mode, rules: m.rules, prompts: picked, phase: 'round', round: 0,
     startAt: at, endAt: at + ROUND_MS, nextAt: null,
-    seats: Array.from({ length: n }, seat), scores: Array(n).fill(0), history: [], winner: null,
+    seats: [], scores: Array(n).fill(0), history: [], winner: null,
+    ...(ko ? { ko: true } : {}), ...(team ? { team, players: 4 } : {}),
   };
+  st.seats = freshSeats(st, n);
+  return st;
 }
 
 // ---- The Daily Mineshaft ----
@@ -123,7 +149,7 @@ export function tick(st, now) {
   if (st.phase === 'break' && now >= st.nextAt) {
     st.round++; st.phase = 'round'; st.v++;
     st.startAt = st.nextAt; st.endAt = st.startAt + ROUND_MS; st.nextAt = null;
-    st.seats = st.seats.map(seat);
+    st.seats = freshSeats(st, st.seats.length);
   }
   return st;
 }
@@ -135,8 +161,23 @@ function reveal(st, now) {
   st.v++;
   if (st.round + 1 >= st.prompts.length) {
     st.phase = 'over';
-    st.winner = st.scores.length < 2 ? 0 : st.scores[0] === st.scores[1] ? -1 : st.scores[0] > st.scores[1] ? 0 : 1;
-  } else { st.phase = 'break'; st.nextAt = now + BREAK_MS; st.ready = st.seats.map(() => false); }
+    const sc = sideScores(st);
+    st.winner = sc.length < 2 ? 0 : sc[0] === sc[1] ? -1 : sc[0] > sc[1] ? 0 : 1;
+    if (st.winner < 0 && st.ko) st.winner = tiebreak(st);
+  } else { st.phase = 'break'; st.nextAt = now + BREAK_MS; st.ready = Array(st.players || st.seats.length).fill(false); }
+}
+
+// A knockout match level on points: more veins dug (in tunnels that were cashed) wins,
+// then whoever cashed out faster over the whole match, then seat 0 (the higher seed).
+export function tiebreak(st) {
+  const veins = [0, 0], time = [0, 0];
+  st.history.forEach(h => h.results.forEach((r, i) => {
+    const k = sideOf(st, i);
+    if (r.tier >= 0) { veins[k] += h.digs[i].length; time[k] += r.at ?? ROUND_MS; } else time[k] += ROUND_MS;
+  }));
+  if (veins[0] !== veins[1]) return veins[0] > veins[1] ? 0 : 1;
+  if (time[0] !== time[1]) return time[0] < time[1] ? 0 : 1;
+  return 0;
 }
 
 // A player acts. action: {type: 'dig', text} | {type: 'cash'} | {type: 'tick'}
@@ -145,11 +186,11 @@ function reveal(st, now) {
 // Returns { st, reply } with reply.ok false if nothing changed.
 export async function act(st, me, action, now, judge) {
   tick(st, now);
-  const s = st.seats[me];
+  const s = st.seats[seatOf(st, me)], member = me & 1;
   if (action.type === 'tick') return { st, reply: { ok: true } };
   if (action.type === 'ready') {
     if (st.phase !== 'break' || action.round !== st.round) return { st, reply: { ok: false, why: 'notnow' } };
-    st.ready = st.ready || st.seats.map(() => false);
+    st.ready = st.ready || Array(st.players || st.seats.length).fill(false);
     if (st.ready[me]) return { st, reply: { ok: false, why: 'already' } };
     st.ready[me] = true; st.v++;
     if (st.ready.every(Boolean)) st.nextAt = Math.min(st.nextAt, now + READY_MS);
@@ -160,6 +201,10 @@ export async function act(st, me, action, now, judge) {
 
   if (action.type === 'cash') {
     if (s.banked < 0) return { st, reply: { ok: false, why: 'nothing' } };
+    if (st.team === 'relay') {   // both teammates have to agree
+      if (!s.votes[member]) { s.votes[member] = true; st.v++; }
+      if (!s.votes[1 - member]) return { st, reply: { ok: true, did: 'vote' } };
+    }
     const top = s.dig[s.dig.length - 1];
     s.done = true; s.result = { tier: top.tier, name: top.name, at: now - st.startAt };
     st.v++; tick(st, now);
@@ -168,8 +213,12 @@ export async function act(st, me, action, now, judge) {
 
   if (action.type === 'dig') {
     const text = String(action.text || '').slice(0, 60);
+    if (st.team === 'relay' && s.turn !== member) return { st, reply: { ok: false, why: 'notturn' } };
     const r = await judge(st.prompts[st.round], text);
     if (!(r.tier >= 0)) return { st, reply: { ok: false, why: 'notinmine', near: r.near || null } };
+    if (st.team === 'combined' && st.seats[me ^ 1].dig.some(a => a.name === r.name)) {
+      return { st, reply: { ok: false, why: 'teammate', tier: r.tier, name: r.name } };   // your teammate has it: try another
+    }
     if (r.tier === s.banked) return { st, reply: { ok: false, why: 'same', tier: r.tier, name: r.name } };
     if (s.dig.some(a => a.name === r.name) || r.tier < s.banked) {
       const why = s.dig.some(a => a.name === r.name) ? 'again' : 'notrarer';
@@ -177,7 +226,8 @@ export async function act(st, me, action, now, judge) {
       st.v++; tick(st, now);
       return { st, reply: { ok: true, did: 'cave', why, result: s.result } };
     }
-    s.dig.push({ tier: r.tier, name: r.name, at: now - st.startAt }); s.banked = r.tier;
+    s.dig.push({ tier: r.tier, name: r.name, at: now - st.startAt, ...(st.team === 'relay' ? { by: member } : {}) }); s.banked = r.tier;
+    if (st.team === 'relay') { s.turn = 1 - member; s.votes = [false, false]; }   // over to your teammate
     // Nothing is rarer than Diamond, and in Classic your first answer is your answer: cash out at once.
     if (r.tier >= 4 || st.rules === 'classic') { s.done = true; s.result = { tier: r.tier, name: r.name, at: now - st.startAt }; }
     st.v++; tick(st, now);
@@ -222,5 +272,46 @@ export function dailyView(st, now, g) {
   v.scores = [st.scores[0], gs];
   if (st.phase === 'over') v.winner = !g || st.scores[0] === gs ? (g ? -1 : 0) : st.scores[0] > gs ? 0 : 1;
   v.ghost = g ? { name: g.name } : null;
+  return v;
+}
+
+// ---- 2v2: the match as one player sees it ----
+// The same shape as view() with you in seat 0, so the game can treat it like a 1v1:
+//   Relay:    seat 0 = your team's tunnel, seat 1 = theirs (hidden mid-round, as a rival).
+//             Seat 0 also says whose turn it is (mine) and the cash-out votes (me, mate).
+//   Combined: seat 0 = your tunnel, seat 1 = your teammate's (shown in full);
+//             "rivals" = the other team's two tunnels (hidden mid-round), "teams" = team points.
+// The winner: 0 = your team, 1 = the other team, -1 = a tie.
+export function teamView(st, me, now) {
+  const hide = st.phase === 'round', t = me >> 1;
+  const out = (s, hidden) => ({
+    dig: s.dig.map(a => (hidden ? { tier: a.tier } : a)),
+    banked: s.banked, done: s.done, cashed: !!(s.result && s.result.tier >= 0),
+    result: hidden && s.result ? { tier: s.result.tier, caved: s.result.caved || null } : s.result,
+  });
+  const order = st.team === 'relay' ? [t, 1 - t] : [me, me ^ 1];
+  const rivals = st.team === 'combined' ? [2 * (1 - t), 2 * (1 - t) + 1] : [];
+  const v = {
+    v: st.v, now, mode: st.mode, rules: st.rules, team: st.team, phase: st.phase, round: st.round, count: st.prompts.length,
+    prompt: now >= st.startAt - 3500 || st.phase !== 'round' ? st.prompts[st.round] : null,
+    next: st.phase === 'break' && st.ready && st.ready.every(Boolean) ? st.prompts[st.round + 1] : null,
+    startAt: st.startAt, endAt: st.endAt, nextAt: st.nextAt,
+    seats: order.map((i, k) => out(st.seats[i], hide && st.team === 'relay' && k === 1)),
+    scores: order.map(i => st.scores[i]),
+    winner: st.winner == null ? null : st.winner < 0 ? -1 : st.winner === t ? 0 : 1,
+    history: st.history.map(h => ({
+      prompt: h.prompt, results: order.map(i => h.results[i]), digs: order.map(i => h.digs[i]),
+      ...(rivals.length ? { rivals: { results: rivals.map(i => h.results[i]), digs: rivals.map(i => h.digs[i]) } } : {}),
+    })),
+  };
+  if (st.team === 'relay') {
+    const s = st.seats[t];
+    v.seats[0].mine = s.turn === (me & 1);
+    v.seats[0].votes = { me: !!(s.votes && s.votes[me & 1]), mate: !!(s.votes && s.votes[1 - (me & 1)]) };
+  } else {
+    v.rivals = rivals.map(i => out(st.seats[i], hide));
+    const sc = sideScores(st);
+    v.teams = [sc[t], sc[1 - t]];
+  }
   return v;
 }

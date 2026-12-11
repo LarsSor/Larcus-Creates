@@ -156,7 +156,7 @@ Stage 2 part B, the game still reports which answers you gave. Part B moves the
 re-checking of every answer onto the server too.
 
 Setting up a new Supabase project: run `supabase/setup.sql`, then `supabase/shop_items.sql`,
-then `supabase/referee.sql`, then `supabase/live.sql`, then `supabase/friends.sql`, then `supabase/daily.sql` (SQL Editor → New query → Run). After changing items or prices in
+then `supabase/referee.sql`, then `supabase/live.sql`, then `supabase/friends.sql`, then `supabase/daily.sql`, then `supabase/cups.sql`, then `supabase/parties.sql` (SQL Editor → New query → Run). After changing items or prices in
 `js/cosmetics.js`, run `node tools/make_shop_sql.js` and paste `supabase/shop_items.sql` in again.
 The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
 keys and the database password never go in this repo. If Supabase can't be reached, the
@@ -205,6 +205,32 @@ today's leaderboard, ranked by score, then veins dug, then who finished first; a
 look, and your friends are marked. Leave a run part-way and it counts as it stood when you
 come back. Guests play today's 7 against an AI miner, off the board.
 
+### Tournaments with friends
+
+Signed in, the **Tournaments** strip on the menu hosts two kinds.
+
+**Mineshaft (any time)** ([js/cups.js](js/cups.js), [supabase/cups.sql](supabase/cups.sql)): pick the prompts
+(8, 12 or 20), rules, topic and how long it stays open (1 hour, 1 day or 3 days), and invite
+up to 15 friends. Everyone digs the same prompts, one run each, any time before it closes,
+and the referee runs every run like the Daily Mineshaft, with the leader so far digging
+beside you. The standings rank finished runs by score, then veins, then who finished first;
+the host can end it early. Free miners may host 3 of these a week.
+
+**Bracket (live, together)** ([js/party.js](js/party.js), [supabase/parties.sql](supabase/parties.sql)),
+for a group of friends in the same room: the host opens a lobby and reads out its 4-letter
+room code (anyone signed in joins with **Join code**; friends can also be invited). Start
+shuffles up to 16 players into a knockout bracket; spare places are byes, straight through
+to round 2. Every match in a round is a live 1v1 run by the referee, all at once, each on
+their own device, and the bracket fills in as they end, up to the champion. Bracket matches
+can't tie: more veins wins, then faster cash-outs. If a match is stuck for 2 minutes, the
+host can hand it to a player.
+
+**2v2 bracket (live)** works the same way with teams of two (an even number of players, at
+least 4). Teams fill in as people join; the host can shuffle them or tap two players to swap
+them before Start. The host picks the 2v2 mode for the whole bracket: **Combined** (a tunnel
+each, the team's scores added, and teammates can't give the same answer) or **Relay** (one
+shared tunnel, teammates take turns digging, and both must press Cash out to bank it).
+
 ### Run it
 
 No install needed. Just open `index.html` in a browser.
@@ -236,6 +262,10 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/friends.js` | The Friends panel and the challenge pop-up. |
 | `supabase/daily.sql` | The Daily Mineshaft: daily runs and the leaderboard. |
 | `js/daily.js` | The Daily Mineshaft note on the menu and the leaderboard panel. |
+| `supabase/cups.sql` | Hosted tournaments: hosting, invites, runs and standings. |
+| `js/cups.js` | The Tournaments strip on the menu, hosting one, and the standings. |
+| `supabase/parties.sql` | Party brackets: lobby, room codes, invites, the bracket and byes. |
+| `js/party.js` | The party strip on the menu, joining with a code, the lobby and the bracket. |
 | `js/weather.js` | What day it is (Eastern time) and this visit's weather. |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |

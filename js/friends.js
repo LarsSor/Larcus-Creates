@@ -206,6 +206,8 @@
   // A rematch after a friendly match (js/game.js). If your friend already asked for one,
   // accept theirs; otherwise challenge them. Resolves { friend } to start, or { error }.
   window.MinedFriends = {
+    // Your friends, [{ name, online }] (for inviting them to a tournament: js/cups.js).
+    list: function () { return state.friends.slice(); },
     rematch: function (name, mode) {
       return refresh().then(function () {
         var c = state.challenges.filter(function (x) { return x.from === name; })[0];

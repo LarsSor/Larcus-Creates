@@ -152,6 +152,8 @@
   $('#again').addEventListener('click', function () {
     var a = lastAgain, b = $('#again');
     if (a.kind === 'board') return document.dispatchEvent(new CustomEvent('mined:daily'));
+    if (a.kind === 'cup') return document.dispatchEvent(new CustomEvent('mined:cup', { detail: a.friend }));
+    if (a.kind === 'party') { toMenu(); return document.dispatchEvent(new CustomEvent('mined:party')); }
     if (a.kind !== 'rematch' || !window.MinedFriends) return startMatch({ ranked: lastRanked });
     b.disabled = true; b.textContent = 'Asking ' + a.friend.name + '...';
     MinedFriends.rematch(a.friend.name, a.friend.mode).then(function (r) {
@@ -163,7 +165,7 @@
   function againButton(kind, extra) {
     lastAgain = { kind: kind, friend: extra };
     $('#again').disabled = false;
-    $('#again').textContent = kind === 'rematch' ? 'Rematch' : kind === 'board' ? 'Leaderboard' : 'Play again';
+    $('#again').textContent = kind === 'rematch' ? 'Rematch' : kind === 'board' ? 'Leaderboard' : kind === 'cup' ? 'Standings' : kind === 'party' ? 'Bracket' : 'Play again';
   }
   $('#ranked').addEventListener('click', function () { startMatch({ ranked: true }); });
   $('#to-menu').addEventListener('click', toMenu);
@@ -206,6 +208,8 @@
       if (b) b.click();
       settings.match = 'daily-7'; startMatch();
     },
+    // Your run in a hosted tournament (js/cups.js): { id, mode, host, mine }.
+    startCup: function (c) { startMatch({ cup: c }); },
     busy: function () { return !!match && match.state !== 'results'; } };
 
   /* ================= 4. Prompts and answers ================= */
@@ -871,11 +875,11 @@
   var camX = 0, camY = 0;
 
   function startMatch(opts) {
-    var ranked = !!(opts && opts.ranked === true), friend = opts && opts.friend || null;
+    var ranked = !!(opts && opts.ranked === true), friend = opts && opts.friend || null, cup = opts && opts.cup || null;
     lastRanked = ranked;
     var parts = ranked ? ['count', '7'] : settings.match.split('-'), fm = null;
-    if (friend) { fm = friend.mode.split(':'); parts = ['count', fm[1]]; }   // 'normal:8:mixed:dig'
-    var local = !ranked && !friend && settings.opponent === 'local', daily = !ranked && !friend && parts[0] === 'daily';
+    if (friend || cup) { fm = (friend || cup).mode.split(':'); parts = ['count', fm[1]]; }   // 'normal:8:mixed:dig'
+    var local = !ranked && !fm && settings.opponent === 'local', daily = !ranked && !fm && parts[0] === 'daily';
     world = makeWorld((Math.random() * 1e9) | 0);
     applyWeather();
     tiles.clear();
@@ -883,7 +887,7 @@
       id: Math.random(), local: local,
       count: +parts[1] || 12, ri: 0, round: null, daily: daily,
       deck: daily ? dailyDeck(today()) : makeDeck(ranked ? 'mixed' : fm ? fm[2] : settings.category),
-      friend: friend, rules: fm ? fm[3] : null,
+      friend: friend, cup: cup, rules: fm ? fm[3] : null,
       state: 'countdown',
       startAt: 0, endAt: 0, shake: 0,
       players: [], fx: [], pops: [], shows: [], flash: 0, streaks: [], banner: null, t: 0
@@ -988,6 +992,7 @@
     });
     ui.cash.addEventListener('click', function () {
       var r = match && match.round, p = r && activePlayer();
+      if (p && !p.isBot && match.live && match.live.team === 'relay') return relayVote();
       if (p && !p.isBot) cashOut(p);
       try { ui.input.focus(); } catch (e) { /* ignore */ }
     });
@@ -1030,11 +1035,11 @@
             return fallback();
           }
           var o2 = match.opp;
-          if (match.daily) mm.innerHTML = live.ghostless
-            ? '<div class="mm-title">First down the shaft!</div><div class="mm-sub">Nobody has finished today\'s run yet. Set the pace!</div>'
-            : '<div class="mm-title">Race the leader</div><div class="mm-vs">' + esc(o2.name) + '</div><div class="mm-sub">Today\'s best run digs beside yours</div>';
+          if (match.daily || match.cup) mm.innerHTML = live.ghostless
+            ? '<div class="mm-title">First down the shaft!</div><div class="mm-sub">Nobody has finished ' + (match.cup ? 'this tournament' : 'today\'s run') + ' yet. Set the pace!</div>'
+            : '<div class="mm-title">Race the leader</div><div class="mm-vs">' + esc(o2.name) + '</div><div class="mm-sub">' + (match.cup ? 'The best run so far' : 'Today\'s best run') + ' digs beside yours</div>';
           else mm.innerHTML = '<div class="mm-title">' + (match.friend ? 'Let\'s go!' : 'Rival found!') + '</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
-            '<div class="mm-sub">' + (match.friend ? 'Friendly match' : 'A real player') + ' · live match</div>';
+            '<div class="mm-sub">' + (match.friend ? (match.friend.party ? 'Bracket match' : 'Friendly match') : 'A real player') + ' · live match</div>';
           Chip.good();
           match.count = v.count;
           var go = livePerf(v.startAt) - performance.now() - 3 * 800;
@@ -1046,7 +1051,28 @@
           }, Math.max(1200, go));
         });
       };
-      if (match.friend) {
+      if (match.cup) {
+        // A hosted tournament: the referee runs your one run, with the leader so far digging beside you.
+        var C = match.cup, cupMsg = function (t, s) {
+          mm.innerHTML = '<div class="mm-title">' + t + '</div><div class="mm-sub">' + s + '</div>';
+          Chip.bad();
+          setTimeout(function () {
+            if (!match || match.id !== id) return;
+            ov.classList.add('hidden'); toMenu(); document.dispatchEvent(new CustomEvent('mined:cup', { detail: C.id }));
+          }, 2200);
+        };
+        mm.innerHTML = '<div class="mm-title">Entering the tournament<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>' +
+          '<div class="mm-sub">' + (C.mine ? 'Your tournament' : esc(C.host) + '\'s tournament') + ' · one run each, best score wins</div>';
+        (Cloud && Cloud.liveOn() ? Cloud.referee({ action: 'cup', cup: C.id, op: 'start' }) : Promise.resolve(null)).then(function (r) {
+          if (!match || match.id !== id) return;
+          if (r && r.error === 'played') return cupMsg(r.ended ? 'Your run was left part-way' : 'You\'ve had your run', r.ended ? 'One run each, so it counts as it stood: ' + r.score + ' pts' : 'One run each. Here are the standings');
+          if (r && r.error === 'closed') return cupMsg('This tournament is over', 'Here are the final standings');
+          if (!r || !r.match) return cupMsg('Couldn\'t reach the referee', 'Try again in a moment');
+          var g = r.match.ghost;
+          goLive({ kind: 'cup', match: C.id, seat: 0, ghostless: !g, rival: { name: g ? g.name : 'Nobody yet', rating: R.state().rating } },
+            function () { cupMsg('Couldn\'t reach the referee', 'Try again in a moment'); });
+        });
+      } else if (match.friend) {
         // A friendly match: wait for your friend (you challenged them), or join them (you accepted).
         var F = match.friend, fname = esc(F.name);
         var giveUp = function (why) {
@@ -1058,7 +1084,9 @@
         var why = { declined: fname + ' said no this time', expired: fname + ' didn\'t answer' };
         var ended = null, wait;
         if (F.incoming) {
-          mm.innerHTML = '<div class="mm-title">Joining ' + fname + '<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><div class="mm-sub">Friendly match</div>';
+          mm.innerHTML = F.party
+            ? '<div class="mm-title">Bracket match: you vs ' + fname + '</div><div class="mm-sub">Waiting for ' + fname + ' to join<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>'
+            : '<div class="mm-title">Joining ' + fname + '<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><div class="mm-sub">Friendly match</div>';
           wait = Cloud.joinChallenge(F.incoming);
         } else {
           mm.innerHTML = '<div class="mm-title">Waiting for ' + fname + '<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>' +
@@ -1074,6 +1102,7 @@
         wait.then(function (live) {
           mm.onclick = null;
           if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
+          if (!live && F.party) { giveUp(fname + ' didn\'t turn up yet'); return setTimeout(function () { document.dispatchEvent(new CustomEvent('mined:party')); }, 2300); }
           if (!live) return ended === 'cancelled' ? giveUp('Challenge cancelled') : giveUp(why[ended] || 'Couldn\'t start the match');
           goLive(live, function () { giveUp('Couldn\'t reach the referee'); });
         });
@@ -1185,6 +1214,11 @@
     });
     openTurn();
   }
+  function progLine() {
+    var r = match.round, p = activePlayer(), L = match.live, tv = L && L.team === 'combined' && L.view && L.view.teams;
+    ui.prog.textContent = (match.ranked ? 'Ranked · Prompt ' : match.daily ? 'Daily ' : match.cup ? 'Tournament · Prompt ' : 'Prompt ') + match.ri + ' of ' + match.count + ' · ' + r.pr.cat +
+      (match.local ? ' · ' + p.name + "'s turn" : '') + (tv ? ' · Your team ' + tv[0] + ' v ' + tv[1] + ' ' + L.rivalTeam : '');
+  }
   function openTurn() {
     var r = match.round, p = activePlayer();
     r.turnStart = performance.now();
@@ -1194,16 +1228,20 @@
     ui.card.className = 'qcard p' + p.i;
     void ui.card.offsetWidth; ui.card.classList.add('enter');
     for (var k = 0; k < ui.steps.length; k++) ui.steps[k].classList.toggle('now', k === match.ri - 1);
-    ui.prog.textContent = (match.ranked ? 'Ranked · Prompt ' : match.daily ? 'Daily ' : 'Prompt ') + match.ri + ' of ' + match.count + ' · ' + r.pr.cat + (match.local ? ' · ' + p.name + "'s turn" : '');
+    progLine();
     ui.text.textContent = r.pr.q;
     ui.input.value = ''; ui.input.disabled = false; ui.go.disabled = false;
     ui.cash.classList.add('hidden');
+    if (match.live && match.live.team === 'relay') { r.myTurn = false; lockInput(); }   // until the referee says whose turn it is
     try { ui.input.focus(); } catch (e) { /* not focusable yet */ }
     // Out of the cages and up to the wall. Against the bot, you both dig at once.
     if (match.local) startDigging(p); else match.players.forEach(startDigging);
     ui.result.innerHTML = (match.local && r.turn === 1 ? esc(match.players[0].name) + ' has dug. No peeking! ' : '') +
-      (classic() ? 'Go niche: rarer answers score more and drop you deeper.'
+      (match.live && match.live.team === 'relay' ? 'Relay: you and ' + esc(match.live.mate) + ' take turns, each answer <b>rarer</b> than the last. Both press Cash out to bank it.'
+        : match.live && match.live.team === 'combined' ? 'Combined: you and ' + esc(match.live.mate) + ' dig a tunnel each and your points add up. You can\'t both use the same answer!'
+        : classic() ? 'Go niche: rarer answers score more and drop you deeper.'
         : 'Dig into the wall. Each answer must be <b>rarer</b> than the last, and every vein adds up. Cash out before it caves in!');
+    if (match.live && match.live.view) liveSync(match.live.view);
   }
 
   function badge(res) {
@@ -1290,6 +1328,8 @@
     var D = r.dig[p.i];
     if (D.done || D.leaving || !D.started || (p.tn && p.tn.caved)) return;
     if (!p.isBot && activePlayer() !== p) return;
+    var TM = match.live && match.live.team;
+    if (TM === 'relay' && !p.isBot && !r.myTurn) return;   // your teammate's turn
     var now = performance.now(), id = match.id;
     if (now < D.busyUntil) {   // still swinging at the last one: dig this next
       setTimeout(function () { if (match && match.id === id && match.round === r) submit(p, text); }, D.busyUntil - now + 10);
@@ -1304,10 +1344,21 @@
       return;
     }
     var mine = function (a) { return a.name === res.name; };
+    if (TM === 'combined' && !p.isBot && r.dig[1].tunnel.some(mine)) {   // your teammate dug it: no cave-in, pick another
+      ui.result.innerHTML = said(res) + '<span class="tier bad">' + esc(match.live.mate) + ' already dug that.</span> <span class="wait">Teammates can\'t share answers. Try another!</span>';
+      ui.input.value = ''; ui.root.classList.remove('shake'); void ui.root.offsetWidth; ui.root.classList.add('shake');
+      if (audible(p)) Chip.bad();
+      return;
+    }
     // Against the AI, an answer your rival already dug caves you in. Live, you may both say it.
     if (!match.live && r.dig[1 - p.i].tunnel.some(mine)) return caveIn(p, res, 'minedout');
     if (res.tier === top) return stay(p, res);   // same rarity as your vein: nothing gained, nothing lost (but the clock runs)
     if (match.live && !p.isBot) liveSend('dig', text);   // live: the referee records it too
+    if (TM === 'relay' && !p.isBot && res.tier > top && !D.tunnel.some(mine)) {   // a good dig: over to your teammate
+      r.myTurn = false; r.votes = {}; lockInput();
+      var tnote = ui.root.querySelector('.qteam');
+      if (tnote) { r.relayNote = esc(match.live.mate) + '\'s turn to dig...'; tnote.innerHTML = r.relayNote; }
+    }
     if (D.tunnel.some(mine)) return caveIn(p, res, 'again');
     if (res.tier <= top) return caveIn(p, res, 'notrarer');
     digIn(p, res);
@@ -1337,8 +1388,8 @@
       if (audible(p)) Sfx.vein(res.tier);
     }, digSecs * 1000);
     if (!p.isBot) {
-      ui.input.value = '';
-      ui.result.innerHTML = said(res) + '<span class="tier" style="color:' + R.color + '">' + R.name + ' vein</span>' +
+      if (!res.remote) ui.input.value = '';
+      ui.result.innerHTML = (res.remote ? esc(match.live.mate) + ': ' : '') + said(res) + '<span class="tier" style="color:' + R.color + '">' + R.name + ' vein</span>' +
         (last ? (res.tier >= 4 ? ' Nothing is rarer than Diamond. Cashing out!' : ' Cashing out!')
           : ' <span class="wait">+' + R.points + ', haul ' + haul(D) + '. Dig deeper (rarer than ' + R.name + ') to add more, or cash out.</span>');
       setCash(p);
@@ -1387,7 +1438,7 @@
     // Left in time? Then you're safe, so no need to watch a slow haul: zip back.
     // (Live, the referee's clock decides: cashing out in time is always safe.)
     D.safe = match.live ? true : (r.endAt - now) / 1000 > escSecs(p, D, now) + 0.15;
-    if (match.live && !p.isBot) liveSend('cash');
+    if (match.live && !p.isBot && match.live.team !== 'relay') liveSend('cash');   // (relay: both voted on the referee already)
     if (audible(p)) { if (D.safe) Sfx.scurry(); else Chip.coin(); }
     if (!p.isBot) {
       lockInput(); ui.cash.classList.add('hidden');
@@ -1510,6 +1561,17 @@
     return pool.length ? pick(pool).name : '';
   }
 
+  // 2v2 Combined: the other team's two tunnels, at the reveal.
+  function rivalLines() {
+    var L = match.live, h = L && L.team === 'combined' && L.view && L.view.history[match.ri - 1];
+    if (!h || !h.rivals) return '';
+    var names = L.rivalNames || [];
+    return h.rivals.results.map(function (res, k) {
+      var dg = h.rivals.digs[k] || [], path = dg.map(function (a) { return '<span style="color:' + T.rarity[a.tier].color + '">' + esc(a.name) + '</span>'; }).join(' → ');
+      var end = res.tier >= 0 ? badge(res) : res.caved ? '<s>' + esc(res.name || res.typed || '') + '</s> ' + badge(res) : badge(res);
+      return '<br><span class="who p1" style="opacity:.75">' + esc(names[k] || 'Rival') + ':</span> ' + (path ? path + (res.tier >= 0 ? ' ' : ' → ') : '') + end;
+    }).join('');
+  }
   // Show both answers, and a few rare ones nobody thought of.
   function reveal() {
     var r = match.round, P = match.players, id = match.id;
@@ -1526,7 +1588,7 @@
       var path = way.map(function (a) { return '<span style="color:' + T.rarity[a.tier].color + '">' + esc(show2(a)) + '</span>'; }).join(' → ');
       var end = res.caved ? '<s>' + esc(res.name ? show2(res) : res.typed) + '</s> ' + badge(res) : said(res) + badge(res) + (res.tier >= 0 ? ' <b>+' + (haul(D) || T.rarity[res.tier].points) + '</b>' : '');
       return '<span class="who p' + p.i + '">' + esc(p.name) + ':</span> ' + (path ? path + ' → ' : '') + end;
-    }).join('<br>') + (ex ? '<div class="rarer">Rare finds: ' + ex + '</div>' : '');
+    }).join('<br>') + rivalLines() + (ex ? '<div class="rarer">Rare finds: ' + ex + '</div>' : '');
     ui.timer.style.width = '0%';
     var X = T.transition, live = function () { return match && match.id === id && match.state === 'playing' && match.round === r; };
     // 1. Each answer's rarity bursts out over its cage.
@@ -1578,7 +1640,9 @@
   function liveCall(op, text, round) {
     var L = match && match.live, Cloud = window.MinedCloud; if (!L || !Cloud) return Promise.resolve(null);
     var m = match;
-    var body = L.kind === 'daily' ? { action: 'daily', op: op, text: text, round: round } : { action: 'live', match: L.id, op: op, text: text, round: round };
+    var body = L.kind === 'daily' ? { action: 'daily', op: op, text: text, round: round }
+      : L.kind === 'cup' ? { action: 'cup', cup: L.id, op: op, text: text, round: round }
+      : { action: 'live', match: L.id, op: op, text: text, round: round };
     return Cloud.referee(body).then(function (r) {
       if (r && r.match && match === m) liveSync(r.match);
       return r;
@@ -1611,8 +1675,10 @@
     if (v.next) { L.prompts[v.round + 1] = v.next; var nx = livePrompt(v.round + 1); if (nx) loadBank(nx); }
     var r = match.round, ri = match.ri - 1;
     if (match.state !== 'playing' || !r || r.reveal || r.liveDone) return;
+    if (L.team === 'combined') progLine();
     if (v.round === ri && v.phase === 'round') {
       r.endAt = livePerf(v.endAt);
+      if (L.team === 'relay') liveMine(v.seats[0]);
       liveRival(v.seats[1 - L.seat], null);
     } else if (v.history[ri]) liveReveal(v.history[ri]);
   }
@@ -1645,6 +1711,51 @@
     else if (res.caved) caveIn(p, { typed: res.name || '', name: res.name || '', gen: true, tier: res.was }, res.caved);
     else { D.done = true; p.mBack = true; finishTurn(p, { tier: -1, empty: true }); }
   }
+  // ---- 2v2 Relay: you and your teammate share the tunnel on the left ----
+  // Your teammate's veins and how your team's turn ended come from the referee;
+  // so does whose turn it is, and the cash-out votes.
+  function liveMine(seat) {
+    var p = match.players[0], r = match.round, D = r.dig[0], L = match.live;
+    if (!D.started || D.done || D.leaving) return;
+    if (D.busyUntil > performance.now()) {
+      var id = match.id; clearTimeout(r.liveMineRetry);
+      r.liveMineRetry = setTimeout(function () { if (match && match.id === id && match.round === r && !r.reveal) liveMine(seat); }, D.busyUntil - performance.now() + 20);
+      return;
+    }
+    if (seat.dig.length > D.tunnel.length) {   // your teammate dug a vein
+      var a = seat.dig[D.tunnel.length];
+      digIn(p, { tier: a.tier, name: a.name, gen: true, typed: a.name, remote: true });
+      if (seat.dig.length > D.tunnel.length || seat.done) return liveMine(seat);
+    } else if (seat.done) {
+      var res = seat.result || {};
+      if (res.tier >= 0) return cashOut(p);
+      if (res.caved === 'caught') { if (D.banked) caveIn(p, { typed: '', name: D.banked.name, gen: true, tier: -1 }, 'caught'); else { D.done = true; p.mBack = true; finishTurn(p, { tier: -1, empty: true }); } return; }
+      if (res.caved) return caveIn(p, { typed: res.typed || res.name || '', name: res.name || '', gen: true, tier: res.was }, res.caved);
+      D.done = true; p.mBack = true; finishTurn(p, { tier: -1, empty: true });
+      return;
+    }
+    var was = r.myTurn;
+    r.myTurn = !!seat.mine; r.votes = seat.votes || {};
+    if (r.myTurn) { ui.input.disabled = false; ui.go.disabled = false; if (!was) try { ui.input.focus(); } catch (e) { /* ignore */ } }
+    else lockInput();
+    var m = esc(L.mate), note = r.votes.mate && !r.votes.me ? m + ' wants to cash out: press <b>Cash out</b> to agree, or dig on.'
+      : r.votes.me && !r.votes.mate ? 'Waiting for ' + m + ' to agree to cash out...'
+      : r.myTurn ? (D.banked ? 'Your turn: dig something rarer, or cash out.' : 'Your turn to dig!') : m + '\'s turn to dig...';
+    if (note !== r.relayNote) {
+      r.relayNote = note;
+      var el = ui.root.querySelector('.qteam');
+      if (!el) { el = document.createElement('div'); el.className = 'qteam'; ui.root.insertBefore(el, ui.root.firstChild); }
+      el.innerHTML = note;
+    }
+  }
+  function relayVote() {
+    var r = match.round, D = r.dig[0];
+    if (!D.banked || D.done || D.leaving) return;
+    liveSend('cash');
+    r.votes = r.votes || {}; r.votes.me = true;
+    if (window.Chip) Chip.blip();
+  }
+
   // The round is over on the referee: settle both turns its way, then the reveal.
   function liveReveal(h) {
     var L = match.live, r = match.round, me = L.seat, id = match.id;
@@ -1687,10 +1798,19 @@
   function liveBegin(found) {
     var p1 = match.players[1], R = window.Ranked;
     match.live = { kind: found.kind || 'live', id: found.match, seat: found.seat, ch: found.channel, offset: 0, prompts: [], q: Promise.resolve(), view: null,
-      ghost: found.kind === 'daily' && !found.ghostless ? found.rival.name : null,
+      ghost: (found.kind === 'daily' || found.kind === 'cup') && !found.ghostless ? found.rival.name : null,
       undo: { deck: match.deck, name: p1.name, look: p1.look, opp: match.opp } };
     p1.name = found.rival.name; p1.remote = true; p1.isBot = true; p1.look = Cos.defaultLook(); p1.ghostless = !!found.ghostless;
-    if (p1.card) { p1.card.root.querySelector('.pname').textContent = p1.name; p1.card.root.querySelector('.ptitle').textContent = ''; }
+    // 2v2 (a party bracket): the referee shows the match from your side (you in seat 0).
+    //   Relay: the left tunnel is your team's (shared), the right one the other team's.
+    //   Combined: the left tunnel is yours, the right one your teammate's; the other team is on the prompt line.
+    if (found.team) {
+      var L0 = match.live, p0 = match.players[0];
+      L0.team = found.team; L0.seat = 0; L0.mate = found.mate; L0.rivalTeam = found.rival.name; L0.rivalNames = found.rival.name.split(' & ');
+      if (found.team === 'relay') { p0.name = found.mine; if (p0.card) p0.card.root.querySelector('.pname').textContent = p0.name; }
+      else { p1.name = found.mate; p1.isBot = true; }
+    }
+    if (p1.card) { p1.card.root.querySelector('.pname').textContent = p1.name; p1.card.root.querySelector('.ptitle').textContent = found.team === 'combined' ? 'Teammate' : ''; }
     match.opp = { kind: 'live', name: found.rival.name, rating: found.rival.rating, rank: R.rankOf(found.rival.rating) };
     if (match.ranked) match.ranked.opp = match.opp;
     var id = match.id, L = match.live;
@@ -3044,6 +3164,13 @@
     liveLeave();
     var most = match.count * (classic() ? T.rarity[T.rarity.length - 1].points : T.rarity.reduce(function (s, R) { return s + R.points; }, 0));
     $('#winner').textContent = win ? win.name + ' wins!' : "It's a tie!";
+    var TL = match.live;
+    if (TL && TL.team) {   // 2v2: the referee's team result
+      var tw = TL.view && TL.view.winner, tv = TL.view && (TL.view.teams || TL.view.scores);
+      $('#winner').textContent = (tw === 0 ? (TL.team === 'relay' ? a.name : 'You and ' + TL.mate) + ' win!' : tw === 1 ? TL.rivalTeam + ' win' : "It's a tie!") +
+        (tv && TL.team === 'combined' ? ' · ' + tv[0] + ' v ' + tv[1] : '');
+      if (TL.team === 'combined') win = tw === 0 ? a : null;   // (your teammate's column isn't the other side)
+    }
     $('#result-cols').innerHTML = ps.map(function (p) {
       var items = p.log.map(function (l) {
         var R = l.tier >= 0 ? T.rarity[l.tier] : null;
@@ -3056,8 +3183,19 @@
         '<div>' + T.words.depthName + ': ' + Math.round(p.maxY) + ' ' + T.words.unit + ' (' + esc(layerAt(p.maxY).name) + ')</div>' +
         '<ul>' + items + '</ul></div>';
     }).join('');
-    againButton(match.friend ? 'rematch' : match.daily && match.live ? 'board' : 'again', match.friend);
-    if (match.daily && match.live) {   // the Daily Mineshaft: you against today's leader, then your place
+    againButton(match.friend ? (match.friend.party ? 'party' : 'rematch') : match.cup ? 'cup' : match.daily && match.live ? 'board' : 'again', match.friend || (match.cup && match.cup.id));
+    if (match.cup && match.live) {   // a hosted tournament: you against the leader so far, then your place
+      var cg = match.live.ghost, cmid = match.id, cid = match.cup.id;
+      $('#winner').textContent = !cg ? 'First run in!' : win === a ? 'You beat ' + cg + '!' : win ? cg + ' stays on top' : 'Level with ' + cg + '!';
+      setTimeout(function () {
+        if (!window.MinedCloud) return;
+        MinedCloud.social('mined_cup_board', { p_cup: cid }).then(function (r) {
+          var me = r.data && r.data.top.filter(function (x) { return x.me; })[0];
+          if (!match || match.id !== cmid || !me) return;
+          $('#winner').textContent += ' · #' + me.rank + ' of ' + r.data.top.length + ' so far';
+        });
+      }, 700);
+    } else if (match.daily && match.live) {   // the Daily Mineshaft: you against today's leader, then your place
       var gn = match.live.ghost, mid = match.id;
       $('#winner').textContent = !gn ? 'First run of the day!' : win === a ? 'You beat ' + gn + '!' : win ? gn + ' stays on top' : 'Level with ' + gn + '!';
       setTimeout(function () {
@@ -3076,7 +3214,7 @@
     var haul = [0, 0, 0, 0, 0], extras = [], gotDaily = '';
     a.log.forEach(function (l) { if (l.tier >= 0) haul[l.tier]++; });
     var answers = haul.slice();
-    if (!match.local && win === a && !(match.live && match.live.kind === 'daily' && !match.live.ghost)) {
+    if (!match.local && win === a && !(match.live && (match.live.kind === 'daily' || match.live.kind === 'cup') && !match.live.ghost)) {
       var bt = botProfile().beat;
       haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating ' + esc(b.name));
     }

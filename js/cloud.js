@@ -338,12 +338,17 @@
   function meetLive(m) {
     return new Promise(function (ok) {
       var ch = sb.channel('live:' + m.match, { config: { presence: { key: 'seat' + m.seat } } });
+      // A party bracket match (m.patient) waits longer for the rival to arrive, and is never
+      // cancelled here: the bracket keeps it until it's played (or the host hands it on).
       var give = setTimeout(function () {
-        sb.removeChannel(ch); sb.rpc('mined_live_cancel', { p_match: m.match });
+        sb.removeChannel(ch); if (!m.patient) sb.rpc('mined_live_cancel', { p_match: m.match });
         ok(null);
-      }, 8000);
+      }, m.patient ? 45000 : 8000);
       ch.on('presence', { event: 'sync' }, function () {
-        if (ch.presenceState()['seat' + (1 - m.seat)]) { clearTimeout(give); m.channel = ch; ok(m); }
+        // Everyone else in the match is here (one rival, or three players in a 2v2).
+        var ps = ch.presenceState(), all = true;
+        for (var k = 0; k < (m.players || 2); k++) if (k !== m.seat && !ps['seat' + k]) all = false;
+        if (all) { clearTimeout(give); m.channel = ch; ok(m); }
       });
       ch.subscribe(function (st) { if (st === 'SUBSCRIBED') ch.track({ seat: m.seat }); });
     });
