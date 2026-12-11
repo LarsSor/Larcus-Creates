@@ -430,3 +430,19 @@ button { cursor: pointer; }
 .cp-btns { display: flex; gap: 8px; justify-content: center; }
 .cp-btns .small { margin: 0; }
 @keyframes cp-in { from { transform: translate(-50%, -20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+
+/* The Daily Mineshaft (js/daily.js) */
+.daily-note { margin-top: 8px; font-size: 14px; color: #e8c9a0; }
+.daily-note.hidden { display: none; }
+.daily-note b { color: #ffd23f; }
+.daily-note .small { margin: 0 0 0 6px; }
+.db-sub { text-align: center; font-size: 14px; opacity: .8; margin: 0 0 10px; }
+.db-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: rgba(255,255,255,.04); }
+.db-row.me { background: rgba(255,210,63,.18); box-shadow: inset 3px 0 0 #ffd23f; }
+.db-row.friend .db-name::after { content: ' ★'; color: #5fd35f; }
+.db-rank { width: 34px; color: #ffd23f; flex: none; }
+.db-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-pts { flex: none; }
+.db-veins { flex: none; width: 64px; text-align: right; font-size: 13px; opacity: .65; }
+.db-gap { text-align: center; opacity: .5; line-height: 1; padding: 2px 0; }
+.db-go { display: block; margin: 14px auto 0; }

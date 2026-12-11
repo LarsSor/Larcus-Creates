@@ -65,7 +65,8 @@ Prefer the original? **Rules: Classic** gives one answer per prompt, no pushing 
 The prompt sits at the top of the screen and the answer box at the bottom, with the
 two miners in the middle.
 
-- **Match length:** Daily 7 (the same 7 prompts for everyone today), or 8, 12 or 20 prompts.
+- **Match length:** Daily 7 (the same 7 prompts for everyone today; signed in, it's the
+  Daily Mineshaft with a leaderboard, below), or 8, 12 or 20 prompts.
 - **Weather:** every time you open MINED there's new weather above the mine: clear,
   overcast, fog, windy, rain, thunderstorm, hail, snow, blizzard, ice storm, sandstorm,
   heat wave, tornado, meteor shower or northern lights. It fits the season, is never the
@@ -155,7 +156,7 @@ Stage 2 part B, the game still reports which answers you gave. Part B moves the
 re-checking of every answer onto the server too.
 
 Setting up a new Supabase project: run `supabase/setup.sql`, then `supabase/shop_items.sql`,
-then `supabase/referee.sql`, then `supabase/live.sql`, then `supabase/friends.sql` (SQL Editor → New query → Run). After changing items or prices in
+then `supabase/referee.sql`, then `supabase/live.sql`, then `supabase/friends.sql`, then `supabase/daily.sql` (SQL Editor → New query → Run). After changing items or prices in
 `js/cosmetics.js`, run `node tools/make_shop_sql.js` and paste `supabase/shop_items.sql` in again.
 The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
 keys and the database password never go in this repo. If Supabase can't be reached, the
@@ -189,7 +190,20 @@ they accept you're friends. The list shows who's online (the game checks in ever
 seconds while it's open). **Challenge** a friend to a live match with your menu settings
 (match length, topic, rules): they get a pop-up and have a minute to accept, then the
 referee runs the match like any live 1v1. Friendly matches are never ranked. The game only
-ever sees miner names, never account ids.
+ever sees miner names, never account ids. After a friendly match, **Rematch** asks your friend
+for another with the same settings (if they pressed it first, you join theirs).
+
+### The Daily Mineshaft (daily tournament)
+
+Signed in, the Daily 7 is the **Daily Mineshaft** ([js/daily.js](js/daily.js),
+[supabase/daily.sql](supabase/daily.sql)): everyone digs the same 7 prompts, one run a day,
+and a new mineshaft opens at midnight Eastern time. The referee runs it like a live match
+(every answer checked on the server, the same 30-second clock), so the scores are real.
+Today's leader digs beside you: their finished run plays back in the other shaft, vein by
+vein at the moments they dug them (only how rare until the reveal). Finished runs go on
+today's leaderboard, ranked by score, then veins dug, then who finished first; anyone can
+look, and your friends are marked. Leave a run part-way and it counts as it stood when you
+come back. Guests play today's 7 against an AI miner, off the board.
 
 ### Run it
 
@@ -220,6 +234,8 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `supabase/live.sql` | Live 1v1 matchmaking: the waiting list and the pairing rules. |
 | `supabase/friends.sql` | Friends, who's online, and friendly challenges. |
 | `js/friends.js` | The Friends panel and the challenge pop-up. |
+| `supabase/daily.sql` | The Daily Mineshaft: daily runs and the leaderboard. |
+| `js/daily.js` | The Daily Mineshaft note on the menu and the leaderboard panel. |
 | `js/weather.js` | What day it is (Eastern time) and this visit's weather. |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |

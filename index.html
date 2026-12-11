@@ -47,6 +47,7 @@
             <button data-value="count-12" class="sel">12 prompts</button>
             <button data-value="count-20">20 prompts</button>
           </div>
+          <div id="daily-note" class="daily-note hidden"></div>
         </div>
 
         <div class="opt">
@@ -170,6 +171,8 @@
     <div id="acct-modal" class="acct-modal hidden"><div class="acct-box"><div class="acct-body"></div></div></div>
     <!-- Friends and challenges (js/friends.js) -->
     <div id="friends-modal" class="acct-modal hidden"><div class="acct-box fr-box"><div class="fr-body"></div></div></div>
+    <!-- The Daily Mineshaft leaderboard (js/daily.js) -->
+    <div id="daily-modal" class="acct-modal hidden"><div class="acct-box fr-box db-box"><div class="db-body"></div></div></div>
     <div id="challenge-pop" class="challenge-pop hidden" role="alert"></div>
 
   </div>
@@ -201,5 +204,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/cloud.js"></script>
   <script src="js/friends.js"></script>
+  <script src="js/daily.js"></script>
 </body>
 </html>

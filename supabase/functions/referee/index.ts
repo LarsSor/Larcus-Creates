@@ -9,6 +9,10 @@
 //        op "tick"           the clock ran out on your screen: end the round if it's over
 //        op "ready", "round" your reveal of that round is over (the next starts when both are)
 //   The rules are in live.js; the match is kept in the live_matches table (live.sql).
+//   POST {"action":"daily","op":..}           -> today's Daily Mineshaft (signed-in players):
+//        op "start" begins your one run of the day ({"error":"played"} if you've had it),
+//        then "state", "dig", "cash", "tick" and "ready" as in a live match.
+//   The run is kept in the daily_runs table (daily.sql), with the leaderboard.
 //
 // Deploy: npx.cmd supabase functions deploy referee --remote=hvqaqavqedzlbpyzdenb --no-verify-jwt --use-api
 // (It checks sign-ins itself, below, so the gateway's older JWT check is off.)
@@ -116,6 +120,79 @@ async function live(me: string, body: Record<string, unknown>) {
   return { status: 409, body: { error: 'Busy, try again' } };
 }
 
+// ---- The Daily Mineshaft ----
+// The leader's finished run digs beside yours (a ghost): during a round you see
+// how rare each of their veins is as they reach it; their words show at the reveal.
+const ghosts = new Map<string, { name: string; history: any[] }>();   // finished runs never change
+async function ghostRun(day: number, id: string | null) {
+  if (!id) return null;
+  const k = day + ':' + id;
+  if (ghosts.has(k)) return ghosts.get(k)!;
+  const rows = await db('daily_runs?day=eq.' + day + '&player=eq.' + id + '&finished_at=not.is.null&select=name,ref');
+  if (!rows[0]) return null;
+  const g = { name: rows[0].name, history: rows[0].ref.history };
+  if (ghosts.size > 500) ghosts.clear();
+  ghosts.set(k, g);
+  return g;
+}
+async function daily(me: string, body: Record<string, unknown>) {
+  const op = String(body.op ?? 'state'), day = Live.easternDay();
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const now = Date.now();
+    let rows = await db('daily_runs?day=eq.' + day + '&player=eq.' + me + '&select=day,name,ghost,ghost_name,ref,ver,finished_at');
+    let run = rows[0];
+    if (op === 'start') {
+      if (run && (run.finished_at || run.ref.phase === 'over')) return { status: 200, body: { error: 'played' } };   // 200, so the game can read why
+      if (run) {   // left part-way through (closed the tab?): one run a day, so it counts as it stood
+        const st = Live.finishNow(run.ref, now);
+        const veins = st.history.reduce((t: number, h: any) => t + (h.results[0].tier >= 0 ? h.digs[0].length : 0), 0);
+        const saved = await db('daily_runs?day=eq.' + day + '&player=eq.' + me + '&ver=eq.' + run.ver, {
+          method: 'PATCH', body: JSON.stringify({ ref: st, ver: run.ver + 1, score: st.scores[0], veins, finished_at: new Date(now).toISOString() }),
+        });
+        if (!saved.length) continue;
+        return { status: 200, body: { error: 'played', ended: true, score: st.scores[0] } };
+      }
+      if (!run) {
+        await catalog.load();
+        const prof = await db('profiles?id=eq.' + me + '&select=name');
+        const lead = await db('daily_runs?day=eq.' + day + '&finished_at=not.is.null&player=neq.' + me +
+          '&select=player,name&order=score.desc,veins.desc,finished_at.asc&limit=1');
+        const st = Live.start('daily', catalog.prompts, now, Math.random, Live.dailyPrompts(day, catalog.prompts));
+        const made = await fetch(SUPABASE_URL + '/rest/v1/daily_runs', {
+          method: 'POST',
+          headers: { ...keyHeaders(await serverKey()), 'content-type': 'application/json', prefer: 'return=representation,resolution=ignore-duplicates' },
+          body: JSON.stringify({ day, player: me, name: (prof[0] && prof[0].name) || 'Miner', ghost: lead[0] ? lead[0].player : null,
+            ghost_name: lead[0] ? lead[0].name : null, ref: st, ver: 1 }),
+        });
+        if (!made.ok) throw new Error('db ' + made.status + ' ' + (await made.text()).slice(0, 200));
+        // Old runs: keep a month of leaderboards.
+        db('daily_runs?day=lt.' + (day - 31), { method: 'DELETE' }).catch(() => {});
+        continue;   // read it back (if two starts raced, both get the same run)
+      }
+    }
+    if (!run) return { status: 200, body: { error: 'nostart' } };
+    const st = run.ref, v0 = st.v, phase0 = st.phase, round0 = st.round;
+    let r: { reply: Record<string, unknown> } = { reply: { ok: true } };
+    if (op === 'dig' || op === 'cash' || op === 'tick' || op === 'ready') {
+      r = await Live.act(st, 0, { type: op, text: body.text, round: Number(body.round) }, now, (q: string, t: string) => catalog.check(q, t));
+    } else Live.tick(st, now);
+    // A player who comes back after a while: move the clock on as far as it goes.
+    for (let i = 0; i < 20 && st.phase !== 'over'; i++) { const v1 = st.v; Live.tick(st, now); if (st.v === v1) break; }
+    if (st.v !== v0 || st.phase !== phase0 || st.round !== round0) {
+      const over = st.phase === 'over';
+      const veins = st.history.reduce((t: number, h: any) => t + (h.results[0].tier >= 0 ? h.digs[0].length : 0), 0);
+      const saved = await db('daily_runs?day=eq.' + day + '&player=eq.' + me + '&ver=eq.' + run.ver, {
+        method: 'PATCH', body: JSON.stringify({ ref: st, ver: run.ver + 1, score: st.scores[0], veins,
+          finished_at: over && !run.finished_at ? new Date(now).toISOString() : run.finished_at }),
+      });
+      if (!saved.length) continue;   // a move landed at the same instant: try again on top of it
+    }
+    const g = await ghostRun(day, run.ghost);
+    return { status: 200, body: { ...r.reply, seat: 0, day, names: [run.name, g ? g.name : null], match: Live.dailyView(st, now, g) } };
+  }
+  return { status: 409, body: { error: 'Busy, try again' } };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
   if (req.method !== 'POST') return reply(req, { error: 'POST only' }, 405);
@@ -139,6 +216,11 @@ Deno.serve(async (req) => {
     if (body.action === 'live') {
       if (!SECRET) return reply(req, { error: 'Live play is not set up on the server' }, 503);
       const r = await live(me.id, body);
+      return reply(req, r.body, r.status);
+    }
+    if (body.action === 'daily') {
+      if (!SECRET) return reply(req, { error: 'The Daily Mineshaft is not set up on the server' }, 503);
+      const r = await daily(me.id, body);
       return reply(req, r.body, r.status);
     }
     return reply(req, { error: 'Unknown action' }, 400);

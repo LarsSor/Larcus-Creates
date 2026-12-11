@@ -203,6 +203,25 @@
     });
   });
 
+  // A rematch after a friendly match (js/game.js). If your friend already asked for one,
+  // accept theirs; otherwise challenge them. Resolves { friend } to start, or { error }.
+  window.MinedFriends = {
+    rematch: function (name, mode) {
+      return refresh().then(function () {
+        var c = state.challenges.filter(function (x) { return x.from === name; })[0];
+        if (c) {
+          seen[c.id] = true; hidePop();
+          return Cloud.social('mined_challenge_answer', { p_id: c.id, p_accept: true }).then(function (r) {
+            return r.data && r.data.match ? { friend: { name: name, mode: c.mode, incoming: r.data } } : { error: 'That rematch ran out. Try again!' };
+          });
+        }
+        return Cloud.social('mined_challenge', { p_name: name, p_mode: mode }).then(function (r) {
+          return r.error || !r.data ? { error: r.error || 'Couldn\'t send the rematch' } : { friend: { name: name, mode: mode, id: r.data.id } };
+        });
+      });
+    }
+  };
+
   document.addEventListener('mined:profile', function () { seen = {}; refresh(); });
   refresh(); schedule();
 })();

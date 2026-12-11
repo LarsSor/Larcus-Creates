@@ -146,7 +146,25 @@
   }
   refreshMenu();
   $('#start').addEventListener('click', startMatch);
-  $('#again').addEventListener('click', function () { startMatch({ ranked: lastRanked }); });
+  // The results screen's main button: play again, ask your friend for a rematch, or (after
+  // your one Daily Mineshaft run of the day) see the leaderboard.
+  var lastAgain = { kind: 'again' };
+  $('#again').addEventListener('click', function () {
+    var a = lastAgain, b = $('#again');
+    if (a.kind === 'board') return document.dispatchEvent(new CustomEvent('mined:daily'));
+    if (a.kind !== 'rematch' || !window.MinedFriends) return startMatch({ ranked: lastRanked });
+    b.disabled = true; b.textContent = 'Asking ' + a.friend.name + '...';
+    MinedFriends.rematch(a.friend.name, a.friend.mode).then(function (r) {
+      b.disabled = false; b.textContent = 'Rematch';
+      if (r.friend) startMatch({ friend: r.friend });
+      else $('#winner').textContent = r.error;
+    });
+  });
+  function againButton(kind, extra) {
+    lastAgain = { kind: kind, friend: extra };
+    $('#again').disabled = false;
+    $('#again').textContent = kind === 'rematch' ? 'Rematch' : kind === 'board' ? 'Leaderboard' : 'Play again';
+  }
   $('#ranked').addEventListener('click', function () { startMatch({ ranked: true }); });
   $('#to-menu').addEventListener('click', toMenu);
   $('#quit').addEventListener('click', toMenu);
@@ -182,6 +200,12 @@
   window.MinedGame = { show: show, leave: function () { match = null; },
     // A friendly live match (js/friends.js): { name, mode, id } you sent, or { name, mode, incoming } you accepted.
     startFriend: function (f) { startMatch({ friend: f }); },
+    // Today's Daily Mineshaft run (js/daily.js).
+    startDaily: function () {
+      var b = document.querySelector('.group[data-group="match"] [data-value="daily-7"]');
+      if (b) b.click();
+      settings.match = 'daily-7'; startMatch();
+    },
     busy: function () { return !!match && match.state !== 'results'; } };
 
   /* ================= 4. Prompts and answers ================= */
@@ -1006,7 +1030,10 @@
             return fallback();
           }
           var o2 = match.opp;
-          mm.innerHTML = '<div class="mm-title">' + (match.friend ? 'Let\'s go!' : 'Rival found!') + '</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
+          if (match.daily) mm.innerHTML = live.ghostless
+            ? '<div class="mm-title">First down the shaft!</div><div class="mm-sub">Nobody has finished today\'s run yet. Set the pace!</div>'
+            : '<div class="mm-title">Race the leader</div><div class="mm-vs">' + esc(o2.name) + '</div><div class="mm-sub">Today\'s best run digs beside yours</div>';
+          else mm.innerHTML = '<div class="mm-title">' + (match.friend ? 'Let\'s go!' : 'Rival found!') + '</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
             '<div class="mm-sub">' + (match.friend ? 'Friendly match' : 'A real player') + ' · live match</div>';
           Chip.good();
           match.count = v.count;
@@ -1049,6 +1076,27 @@
           if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
           if (!live) return ended === 'cancelled' ? giveUp('Challenge cancelled') : giveUp(why[ended] || 'Couldn\'t start the match');
           goLive(live, function () { giveUp('Couldn\'t reach the referee'); });
+        });
+      } else if (match.daily && Cloud && Cloud.liveOn()) {
+        // The Daily Mineshaft: the referee runs your one run of the day, with today's
+        // leader digging beside you (their run, played back as a ghost).
+        mm.innerHTML = '<div class="mm-title">Entering today\'s mineshaft<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>' +
+          '<div class="mm-sub">Daily Mineshaft · everyone digs the same 7 prompts · one run a day</div>';
+        Cloud.referee({ action: 'daily', op: 'start' }).then(function (r) {
+          if (!match || match.id !== id) return;
+          if (r && r.error === 'played') {
+            mm.innerHTML = r.ended
+              ? '<div class="mm-title">Your run was left part-way</div><div class="mm-sub">One run a day, so it counts as it stood: ' + r.score + ' pts</div>'
+              : '<div class="mm-title">You\'ve dug today\'s mineshaft</div><div class="mm-sub">A new one opens at midnight Eastern time</div>';
+            Chip.bad();
+            return setTimeout(function () {
+              if (!match || match.id !== id) return;
+              ov.classList.add('hidden'); toMenu(); document.dispatchEvent(new CustomEvent('mined:daily'));
+            }, 2000);
+          }
+          if (!r || !r.match) return found();   // the referee can't be reached: today's 7 against an AI miner
+          var g = r.match.ghost;
+          goLive({ kind: 'daily', seat: 0, ghostless: !g, rival: { name: g ? g.name : 'Nobody yet', rating: R.state().rating } }, found);
         });
       } else if (Cloud && Cloud.liveOn() && !match.daily) {
         // Live 1v1 (js/cloud.js): look for a real player for up to 15 seconds, then an AI miner.
@@ -1530,7 +1578,8 @@
   function liveCall(op, text, round) {
     var L = match && match.live, Cloud = window.MinedCloud; if (!L || !Cloud) return Promise.resolve(null);
     var m = match;
-    return Cloud.referee({ action: 'live', match: L.id, op: op, text: text, round: round }).then(function (r) {
+    var body = L.kind === 'daily' ? { action: 'daily', op: op, text: text, round: round } : { action: 'live', match: L.id, op: op, text: text, round: round };
+    return Cloud.referee(body).then(function (r) {
       if (r && r.match && match === m) liveSync(r.match);
       return r;
     });
@@ -1637,22 +1686,25 @@
   // A real rival was found (js/cloud.js): set the match up for live play.
   function liveBegin(found) {
     var p1 = match.players[1], R = window.Ranked;
-    match.live = { id: found.match, seat: found.seat, ch: found.channel, offset: 0, prompts: [], q: Promise.resolve(), view: null,
+    match.live = { kind: found.kind || 'live', id: found.match, seat: found.seat, ch: found.channel, offset: 0, prompts: [], q: Promise.resolve(), view: null,
+      ghost: found.kind === 'daily' && !found.ghostless ? found.rival.name : null,
       undo: { deck: match.deck, name: p1.name, look: p1.look, opp: match.opp } };
-    p1.name = found.rival.name; p1.remote = true; p1.isBot = true; p1.look = Cos.defaultLook();
+    p1.name = found.rival.name; p1.remote = true; p1.isBot = true; p1.look = Cos.defaultLook(); p1.ghostless = !!found.ghostless;
     if (p1.card) { p1.card.root.querySelector('.pname').textContent = p1.name; p1.card.root.querySelector('.ptitle').textContent = ''; }
     match.opp = { kind: 'live', name: found.rival.name, rating: found.rival.rating, rank: R.rankOf(found.rival.rating) };
     if (match.ranked) match.ranked.opp = match.opp;
     var id = match.id, L = match.live;
     match.deck = function (i) { return livePrompt(i); };
-    L.ch.on('broadcast', { event: 'ping' }, function () { if (match && match.id === id) liveFetch(); });
-    // A safety net in case a ping goes missing: look every few seconds.
-    L.poll = setInterval(function () { if (!match || match.id !== id) return clearInterval(L.poll); liveFetch(); }, 2500);
+    if (L.ch) L.ch.on('broadcast', { event: 'ping' }, function () { if (match && match.id === id) liveFetch(); });
+    // A safety net in case a ping goes missing: look every few seconds. (A daily run has no
+    // channel: the ghost's veins come with each look, so look more often.)
+    L.poll = setInterval(function () { if (!match || match.id !== id) return clearInterval(L.poll); liveFetch(); }, L.ch ? 2500 : 1000);
     return liveCall('state');
   }
 
   // The big rarity reveal over a cage (drawn smooth, on the overlay).
   function showRarity(p, res) {
+    if (p.ghostless) return;   // the Daily Mineshaft before anyone has finished: nobody digs beside you
     var tier = res.tier, R = tier >= 0 ? T.rarity[tier] : null, col = R ? R.color : '#ff8a8a';
     match.shows.push({ p: p, tier: tier, t: 0, name: R ? R.name + '!' : res.caved === 'minedout' ? 'Mined out!' : res.caved ? 'Cave-in!' : (res.empty ? 'Too slow' : 'Not in the mine'),
       pts: R ? '+' + (res.pts || R.points) : '+0', word: R ? show2(res) : '', color: col });
@@ -3004,7 +3056,18 @@
         '<div>' + T.words.depthName + ': ' + Math.round(p.maxY) + ' ' + T.words.unit + ' (' + esc(layerAt(p.maxY).name) + ')</div>' +
         '<ul>' + items + '</ul></div>';
     }).join('');
-    if (match.daily) {
+    againButton(match.friend ? 'rematch' : match.daily && match.live ? 'board' : 'again', match.friend);
+    if (match.daily && match.live) {   // the Daily Mineshaft: you against today's leader, then your place
+      var gn = match.live.ghost, mid = match.id;
+      $('#winner').textContent = !gn ? 'First run of the day!' : win === a ? 'You beat ' + gn + '!' : win ? gn + ' stays on top' : 'Level with ' + gn + '!';
+      setTimeout(function () {
+        if (!window.MinedCloud || !MinedCloud.board) return;
+        MinedCloud.board().then(function (bd) {
+          if (!match || match.id !== mid || !bd || !bd.me) return;
+          $('#winner').textContent += ' · #' + bd.me.rank + ' of ' + bd.miners + ' today';
+        });
+      }, 700);
+    } else if (match.daily) {
       var me = ps[0], best = 0;
       try { best = +localStorage.getItem(dailyKey()) || 0; if (me.score > best) localStorage.setItem(dailyKey(), me.score); } catch (e) { /* private mode */ }
       $('#winner').textContent += me.score > best ? '  New best today!' : '  Your best today: ' + best;
@@ -3013,7 +3076,7 @@
     var haul = [0, 0, 0, 0, 0], extras = [], gotDaily = '';
     a.log.forEach(function (l) { if (l.tier >= 0) haul[l.tier]++; });
     var answers = haul.slice();
-    if (!match.local && win === a) {
+    if (!match.local && win === a && !(match.live && match.live.kind === 'daily' && !match.live.ghost)) {
       var bt = botProfile().beat;
       haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating ' + esc(b.name));
     }

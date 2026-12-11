@@ -382,6 +382,11 @@
   // You accepted a friend's challenge: { match, seat, rival } from mined_challenge_answer.
   function joinChallenge(m) { return m && m.match ? meetLive(m) : Promise.resolve(null); }
 
+  // The Daily Mineshaft leaderboard (supabase/daily.sql): anyone may look. Resolves with it, or null.
+  function board(day) {
+    if (!sb) return Promise.resolve(null);
+    return sb.rpc('mined_daily_board', { p_day: day == null ? null : day }).then(function (r) { return r.error ? null : r.data; }, function () { return null; });
+  }
   function leaveLive(m) { if (m && m.channel) sb.removeChannel(m.channel); }
   // Ask the referee (the "referee" Edge Function). Resolves with its answer, or null if it couldn't be reached.
   function referee(body) {
@@ -430,7 +435,7 @@
   });
   render();
 
-  window.MinedCloud = { user: function () { return user; }, name: function () { return name; },
+  window.MinedCloud = { user: function () { return user; }, name: function () { return name; }, board: board,
     startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee,
     social: social, awaitChallenge: awaitChallenge, joinChallenge: joinChallenge };
 })();
