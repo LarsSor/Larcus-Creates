@@ -393,3 +393,5 @@ button { cursor: pointer; }
 .g-logo { width: 18px; height: 18px; }
 .acct-box .or { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; font-size: 13px; opacity: .6; }
 .acct-box .or::before, .acct-box .or::after { content: ''; flex: 1; height: 1px; background: #6b4a2b; }
+.gsi-btn { display: flex; justify-content: center; min-height: 44px; margin: 6px 0 4px; }
+.google-btn.hidden, .gsi-btn.hidden { display: none; }

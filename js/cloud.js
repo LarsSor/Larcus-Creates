@@ -16,6 +16,9 @@
 (function () {
   var URL = 'https://hvqaqavqedzlbpyzdenb.supabase.co';
   var KEY = 'sb_publishable_gX572LIxtxmxJiJic5C1kw_kdSAyyv3';
+  // Google sign-in (public ID, meant for website code). Google's own button signs you in on this page,
+  // so Google's screen says "minedgame.ca", not the database's address.
+  var GOOGLE_ID = '54103110528-ecmgnbras26efml0boehovbc9u2pvk4s.apps.googleusercontent.com';
   var Cos = window.Cosmetics, Chip = window.Sfx || { blip: function () {}, good: function () {}, bad: function () {} };
   function $(s) { return document.querySelector(s); }
   var bar = $('#account');
@@ -61,7 +64,8 @@
     var body = modal.querySelector('.acct-body');
     if (kind === 'signin') {
       body.innerHTML = '<h3>Save your progress</h3>' +
-        '<button class="google-btn" id="acct-google"><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>' +
+        '<div id="gsi-btn" class="gsi-btn"></div>' +
+        '<button class="google-btn hidden" id="acct-google"><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>' +
         '<div class="or"><span>or use your email</span></div>' +
         '<p>Enter your email and we\'ll send you a sign-in link. No password needed.</p>' +
         '<input id="acct-email" class="field" type="email" autocomplete="email" placeholder="you@example.com">' +
@@ -69,6 +73,7 @@
         '<div class="row"><button class="big" id="acct-send">Send link</button><button class="big alt" id="acct-close">Not now</button></div>' +
         '<p class="hint">Your email is only used to sign you in. <a href="privacy.html" target="_blank">Privacy</a></p>';
       if (pendingError) { msg(pendingError, true); pendingError = ''; }
+      renderGoogle();
       setTimeout(function () { $('#acct-email').focus(); }, 30);
     } else {
       body.innerHTML = '<h3>' + (name ? 'Change your name' : 'Pick a miner name') + '</h3>' +
@@ -87,7 +92,7 @@
     var b = e.target.closest('button'); if (!b || busy) return;
     if (b.id === 'acct-close') { Chip.blip(); closeModal(); }
     else if (b.id === 'acct-send') sendLink();
-    else if (b.id === 'acct-google') google();
+    else if (b.id === 'acct-google') googleRedirect();
     else if (b.id === 'acct-savename') saveName();
   });
   modal.addEventListener('keydown', function (e) {
@@ -119,12 +124,57 @@
   }
 
   // Google: off to Google's account picker, then back here signed in (Supabase handles the handshake).
-  function google() {
+  function googleRedirect() {   // backup: the redirect way, if Google's button can't load
     busy = true; msg('Opening Google…');
     sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split('#')[0] } }).then(function (r) {
       if (r.error) { busy = false; Chip.bad(); msg('Google sign-in isn\'t available right now. Use your email instead.', true); }
     });
   }
+  // Google's own button: load Google's script once, then draw the button in the sign-in box.
+  // A fresh "nonce" each time ties Google's answer to this one sign-in, so it can't be replayed.
+  var gsi = null, gsiNonce = '';
+  function loadGsi() {
+    if (!gsi) gsi = new Promise(function (ok, fail) {
+      var sc = document.createElement('script');
+      sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+      var ready = function () { return window.google && window.google.accounts && window.google.accounts.id; };
+      window.onGoogleLibraryLoad = function () { ok(); };          // Google calls this once it's set up
+      sc.onload = function () {                                    // (and in case it already was)
+        var tries = 0, iv = setInterval(function () {
+          if (ready()) { clearInterval(iv); ok(); } else if (++tries > 30) { clearInterval(iv); fail('no google.accounts'); }
+        }, 100);
+      };
+      sc.onerror = function () { fail('script blocked'); };
+      document.head.appendChild(sc);
+      setTimeout(function () { fail('timed out'); }, 6000);
+    });
+    return gsi;
+  }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function renderGoogle() {
+    var box = $('#gsi-btn'), fallback = $('#acct-google');
+    if (!box) return;
+    var showFallback = function () { box.classList.add('hidden'); fallback.classList.remove('hidden'); };
+    if (!window.crypto || !crypto.subtle) { showFallback(); return; }
+    var raw = hex(crypto.getRandomValues(new Uint8Array(32)));
+    Promise.all([loadGsi(), crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))]).then(function (res) {
+      gsiNonce = raw;
+      window.google.accounts.id.initialize({ client_id: GOOGLE_ID, callback: onGoogle, nonce: hex(res[1]),
+        auto_select: false, cancel_on_tap_outside: true, itp_support: true });
+      window.google.accounts.id.renderButton(box, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with',
+        shape: 'rectangular', logo_alignment: 'center', width: Math.min(400, box.clientWidth || 320) });
+    }).catch(function (e) { if (window.console) console.warn('Google button unavailable:', e); showFallback(); });
+  }
+  function onGoogle(resp) {
+    if (!resp || !resp.credential) return;
+    busy = true; msg('Signing you in…');
+    sb.auth.signInWithIdToken({ provider: 'google', token: resp.credential, nonce: gsiNonce }).then(function (r) {
+      busy = false;
+      if (r.error) { Chip.bad(); msg('Google sign-in didn\'t work. Try again, or use your email.', true); renderGoogle(); return; }
+      Chip.good(); closeModal();     // signed in: the account bar updates by itself
+    });
+  }
+
   // Came back from a sign-in that didn't work (an expired link, or you cancelled at Google)?
   var pendingError = '';
   (function () {
