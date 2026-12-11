@@ -249,6 +249,11 @@ window.Cosmetics = (function () {
     profile.owner = owner || null;
     store();
   }
+  // The server's word on your ores, items, rank and Daily 7 (js/cloud.js), keeping what you're wearing here.
+  function sync(d) {
+    if (!d || !d.ores) return;
+    adopt({ ores: d.ores, owned: d.owned, daily: d.daily, ranked: d.ranked, equip: profile.equip, savedAt: profile.savedAt }, profile.owner);
+  }
   // Has a guest played enough here to be worth carrying into an account?
   function hasProgress() {
     var f = fresh();
@@ -316,7 +321,7 @@ window.Cosmetics = (function () {
   return {
     CATS: CATS, ITEMS: ITEMS, SMELT: SMELT, profile: profile,
     item: item, owns: owns, canAfford: canAfford, buy: buy, equip: equip, smelt: smelt, earn: earn, save: save,
-    onSave: onSave, snapshot: snapshot, adopt: adopt, hasProgress: hasProgress, START_ORES: START_ORES,
+    onSave: onSave, snapshot: snapshot, adopt: adopt, sync: sync, hasProgress: hasProgress, START_ORES: START_ORES,
     lookOf: lookOf, myLook: myLook, defaultLook: defaultLook, randomLook: randomLook,
     worth: worth, rarity: rarity, progress: progress
   };

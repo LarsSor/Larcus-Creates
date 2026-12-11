@@ -124,13 +124,31 @@ far along you are, counting the lower ores you could smelt up.
 You can play straight away as a guest: progress is saved in your browser, on that device.
 Press **Sign in to save** on the menu, enter your email, and click the link we send (no
 password). Your ores, items, title and rank are then saved to your account and follow you
-to any device. The first time you sign in, what you earned as a guest on that device is
-added to your account. You pick a miner name (2 to 14 characters, unique, nothing rude),
+to any device. A brand-new account can bring what you earned as a guest on that device, up
+to about 3 matches' worth (150 Coal, counting each ore as 4 of the one below). You pick a miner name (2 to 14 characters, unique, nothing rude),
 which rivals see in matches.
 
 This runs on [Supabase](https://supabase.com): sign-in by email link, plus a database with
-one row per player (`profiles`: id, name, data). Its security rules only let a player read
-and change their own row. The setup script is [supabase/setup.sql](supabase/setup.sql).
+one row per player (`profiles`). Its security rules only let a player read their own row.
+
+**The server keeps the books.** A player can change only their name and what they're
+wearing. Ores, items and rank can only be changed by the database functions in
+[supabase/referee.sql](supabase/referee.sql), which check everything first:
+
+- `mined_buy` and `mined_smelt`: the Trading Post and the smelter, at the prices in
+  `supabase/shop_items.sql`.
+- `mined_start_match` gives every signed-in match a ticket, and picks the rival's rating.
+- `mined_finish_match` pays a ticket once: one ore per answer (no more answers than prompts,
+  and no impossibly fast matches), plus the win bonus, the Daily 7 Gold and rank rewards,
+  which it works out itself. It also moves your ranked rating.
+
+The game does each of these at once on your screen, then takes the server's answer. Until
+Stage 2 part B, the game still reports which answers you gave. Part B moves the
+re-checking of every answer onto the server too.
+
+Setting up a new Supabase project: run `supabase/setup.sql`, then `supabase/shop_items.sql`,
+then `supabase/referee.sql` (SQL Editor → New query → Run). After changing items or prices in
+`js/cosmetics.js`, run `node tools/make_shop_sql.js` and paste `supabase/shop_items.sql` in again.
 The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
 keys and the database password never go in this repo. If Supabase can't be reached, the
 game still works as a guest. What we store is explained in [privacy.html](privacy.html).
@@ -158,6 +176,9 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/shop.js` | The Trading Post screen: live preview, try-on, buying, smelter. |
 | `js/cloud.js` | Accounts and cloud saves: email sign-in, the miner name, syncing your progress with Supabase. |
 | `supabase/setup.sql` | Creates the players table and its security rules in Supabase (run once). |
+| `supabase/shop_items.sql` | The Trading Post price list for the server, made by `tools/make_shop_sql.js`. Don't edit by hand. |
+| `supabase/referee.sql` | The server keeps the books: locks ores, items and rank, and adds the shop, smelter and match-payout functions. |
+| `tools/make_shop_sql.js` | Writes `supabase/shop_items.sql` from `js/cosmetics.js`. Run `node tools/make_shop_sql.js` after changing prices. |
 | `privacy.html` | What we store about signed-in players, and why. |
 | `js/font.js` | The two bitmap fonts (3x5 and 5x7), drawn as rows of `#`. |
 | `js/pixel.js` | Draws pixel text with those fonts and makes sprites. |

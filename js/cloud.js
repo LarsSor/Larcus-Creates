@@ -6,12 +6,16 @@
   password) and your ores, items, title and rank are saved to your account,
   so they follow you to any computer or phone.
 
-  The first time you sign in, whatever you earned as a guest on this device is
-  carried into your account. Signing out leaves this device as a fresh guest.
+  The server keeps the books (supabase/referee.sql): your ores, items and rank
+  can only be changed by its functions, which check every purchase, smelt and
+  match payout. The game shows the result straight away, then takes the
+  server's word for it. You can change your name and what you're wearing.
 
-  The database keeps one row per player (table "profiles": id, name, data),
-  and its security rules only let you read and change your own row. The key
-  below is the public one: it's meant to sit in website code.
+  A brand-new account may bring what you earned as a guest on this device, up
+  to about 3 matches' worth (so a faked guest save can't buy an account a
+  fortune). Signing out leaves this device as a fresh guest.
+
+  The key below is the public one: it's meant to sit in website code.
 */
 (function () {
   var URL = 'https://hvqaqavqedzlbpyzdenb.supabase.co';
@@ -31,7 +35,7 @@
 
   // ---- The account bar on the menu ----
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  var STATUS = { saving: 'Saving…', saved: 'Saved to your account', offline: 'Offline: saved on this device, will sync later', error: 'Couldn\'t reach the server' };
+  var STATUS = { saving: 'Saving…', saved: 'Saved to your account', offline: 'Can\'t reach the server right now: what you earn may not be saved', error: 'Couldn\'t reach the server' };
   function render() {
     if (!sb) { bar.innerHTML = '<span class="acct-note">Playing as guest · cloud saves unavailable right now</span>'; return; }
     if (!user) {
@@ -214,63 +218,100 @@
   }
 
   // ---- Keeping your progress in step with your account ----
-  var timer = 0;
+  // What you're wearing is yours to save: it goes up a moment after you change it.
+  var timer = 0, lastEquip = '';
   function push() {
     if (!user) return;
+    var eq = JSON.stringify(Cos.profile.equip);
+    if (eq === lastEquip) return;
     clearTimeout(timer);
     status = 'saving'; render();
     timer = setTimeout(function () {
-      sb.from('profiles').update({ data: Cos.snapshot(), updated_at: new Date().toISOString() }).eq('id', user.id).then(function (r) {
+      var sent = JSON.stringify(Cos.profile.equip);
+      sb.from('profiles').update({ data: { equip: Cos.profile.equip, savedAt: Date.now() }, updated_at: new Date().toISOString() }).eq('id', user.id).then(function (r) {
+        if (!r.error) lastEquip = sent;
         status = r.error ? 'offline' : 'saved'; render();
       });
     }, 1200);
   }
   Cos.onSave(function () { if (user) push(); });
-  window.addEventListener('online', function () { if (user && status === 'offline') push(); });
+  window.addEventListener('online', function () { if (user && status === 'offline') { push(); refresh(); } });
 
-  // Merge what a guest earned here into an account: ores add up, items join the collection.
-  function merge(acct, guest) {
-    var d = JSON.parse(JSON.stringify(acct || {}));
-    d.ores = [0, 1, 2, 3, 4].map(function (t) { return ((d.ores || [])[t] || 0) + ((guest.ores || [])[t] || 0); });
-    d.owned = d.owned || {};
-    for (var k in guest.owned) d.owned[k] = true;
-    if (!d.ranked && guest.ranked) d.ranked = guest.ranked;
-    d.equip = d.equip || guest.equip;
-    return d;
+  // Everything else goes through the server, one request at a time, and its answer wins.
+  var queue = Promise.resolve();
+  function call(fn, args) {
+    var u = user;
+    var job = queue.then(function () {
+      if (!user || user !== u) return null;
+      status = 'saving'; render();
+      return sb.rpc(fn, args || {}).then(function (r) {
+        if (user !== u) return null;
+        if (r.error) {
+          if (window.console) console.warn('MINED server:', fn, r.error.message);
+          status = 'offline'; render();
+          refresh();                         // put back the server's numbers
+          return null;
+        }
+        apply(r.data);
+        status = 'saved'; render();
+        return r.data;
+      });
+    });
+    queue = job.catch(function () { return null; });
+    return job;
+  }
+  function apply(d) {
+    if (!d || !d.ores) return;
+    Cos.sync(d);
+    document.dispatchEvent(new CustomEvent('mined:profile'));
+  }
+  function refresh() {
+    if (!user) return;
+    sb.rpc('mined_join', { guest: null }).then(function (r) { if (!r.error) apply(r.data); });
+  }
+
+  // The shop and the smelter: do it here at once, then ask the server.
+  var buyHere = Cos.buy, smeltHere = Cos.smelt;
+  Cos.buy = function (it) { var ok = buyHere(it); if (ok && user) call('mined_buy', { p_cat: it.cat, p_id: it.id }); return ok; };
+  Cos.smelt = function (t) { var ok = smeltHere(t); if (ok && user) call('mined_smelt', { p_tier: t }); return ok; };
+
+  // Matches: the server hands out a ticket at the start (and picks your rival's
+  // rating), and pays the ticket once at the end.
+  function startMatch(mode, prompts, local) {
+    if (!user) return null;
+    return call('mined_start_match', { p_mode: mode, p_prompts: prompts, p_local: !!local });
+  }
+  function finishMatch(ticket, info) {
+    if (!ticket) return;
+    ticket.then(function (t) {
+      if (!t || !t.ticket) return;
+      call('mined_finish_match', { p_ticket: t.ticket, p_result: info.result, p_margin: Math.round(info.margin || 0),
+        p_answers: info.answers, p_daily: info.daily || null });
+    });
   }
 
   function link(u) {
     if (user && user.id === u.id) return;
     user = u; status = 'saving'; render();
-    sb.from('profiles').select('name, data').eq('id', u.id).maybeSingle().then(function (r) {
+    // A guest's progress here may come along into a brand-new account (the server decides how much).
+    var guest = !Cos.profile.owner && Cos.hasProgress() ? Cos.snapshot() : null;
+    sb.rpc('mined_join', { guest: guest }).then(function (r) {
+      if (user !== u) return;
       if (r.error) { status = 'offline'; render(); return; }
-      var local = Cos.snapshot(), mine = Cos.profile.owner === u.id, guest = !Cos.profile.owner;
-      var row = r.data, data;
-      if (!row) {
-        // A brand-new account: it starts with whatever you earned as a guest here.
-        data = guest ? local : null;
-        Cos.adopt(data, u.id);
-        sb.from('profiles').insert({ id: u.id, data: Cos.snapshot() }).then(function (ins) {
-          status = ins.error ? 'offline' : 'saved'; render();
-          if (!ins.error) openModal('name');
-        });
-        return;
-      }
-      name = row.name || '';
-      var acct = row.data || {};
-      if (mine) data = (local.savedAt || 0) > (acct.savedAt || 0) ? local : acct;   // newest wins (offline play)
-      else if (guest && Cos.hasProgress()) data = merge(acct, local);
-      else data = acct;
-      Cos.adopt(data, u.id);
+      var d = r.data;
+      name = d.name || '';
+      Cos.adopt({ ores: d.ores, owned: d.owned, daily: d.daily, ranked: d.ranked,
+        equip: d.equip && Object.keys(d.equip).length ? d.equip : null }, u.id);
+      lastEquip = JSON.stringify(Cos.profile.equip);
       document.dispatchEvent(new CustomEvent('mined:profile'));
-      if (data !== acct) push(); else { status = 'saved'; render(); }
+      status = 'saved'; render();
       if (!name) openModal('name');
     });
   }
 
   function signOut() {
     sb.auth.signOut().then(function () {
-      user = null; name = ''; status = 'guest';
+      user = null; name = ''; status = 'guest'; lastEquip = '';
       Cos.adopt(null, null);                      // this device goes back to a fresh guest
       var n1 = $('#name1'); if (n1) n1.value = 'Player 1';
       document.dispatchEvent(new CustomEvent('mined:profile'));
@@ -287,5 +328,6 @@
   });
   render();
 
-  window.MinedCloud = { user: function () { return user; }, name: function () { return name; } };
+  window.MinedCloud = { user: function () { return user; }, name: function () { return name; },
+    startMatch: startMatch, finishMatch: finishMatch };
 })();

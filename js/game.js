@@ -153,7 +153,10 @@
   }
   function toMenu() {
     // Walking out of a ranked match counts as a loss.
-    if (match && match.ranked && !match.ranked.done) { match.ranked.done = true; window.Ranked.record('forfeit', 0, match.ranked.opp); }
+    if (match && match.ranked && !match.ranked.done) {
+      match.ranked.done = true; window.Ranked.record('forfeit', 0, match.ranked.opp);
+      if (window.MinedCloud) MinedCloud.finishMatch(match.ticket, { result: 'forfeit', margin: 0, answers: [0, 0, 0, 0, 0] });
+    }
     match = null; show('menu');
   }
   // Your rank on the menu.
@@ -939,6 +942,17 @@
       n2 = opp.name;
       if (ranked) match.ranked = { opp: opp, done: false };
     }
+    // Signed in? The server starts the match (js/cloud.js): it hands out the ticket that pays
+    // your ores at the end, and picks your rival's rating. It answers well before the rival shows up.
+    var Cloud = window.MinedCloud;
+    match.ticket = Cloud && Cloud.user() ? Cloud.startMatch(ranked ? 'ranked' : daily ? 'daily' : 'normal', match.count, local) : null;
+    if (match.ticket) (function (m) {
+      m.ticket.then(function (t) {
+        if (!t || !t.opp_rating || match !== m || !m.opp || m.state !== 'countdown') return;
+        m.opp.rating = t.opp_rating; m.opp.rank = window.Ranked.rankOf(t.opp_rating);
+        m.bot = ratedBot(t.opp_rating);
+      });
+    })(match);
     match.players.push(makePlayer(0, n1, false));
     match.players.push(makePlayer(1, n2, !local));
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
@@ -2672,19 +2686,23 @@
       $('#winner').textContent += me.score > best ? '  New best today!' : '  Your best today: ' + best;
     }
     // Your haul: one ore per answer, plus a few bonuses. Spend them in the Trading Post.
-    var haul = [0, 0, 0, 0, 0], extras = [];
+    var haul = [0, 0, 0, 0, 0], extras = [], gotDaily = '';
     a.log.forEach(function (l) { if (l.tier >= 0) haul[l.tier]++; });
+    var answers = haul.slice();
     if (!match.local && win === a) {
       var bt = botProfile().beat;
       haul[bt]++; extras.push('+1 ' + T.rarity[bt].name + ' for beating ' + esc(b.name));
     }
     if (match.daily && Cos.profile.daily !== dailyKey()) {
-      Cos.profile.daily = dailyKey();
+      Cos.profile.daily = gotDaily = dailyKey();
       haul[3]++; extras.push('+1 Gold for today\'s Daily 7');
     }
     haul.forEach(function (n, t) { if (n) Cos.earn(t, n); });
     Cos.save();
-    rankResult(win === a ? 'win' : win ? 'loss' : 'tie', a.score - b.score);
+    var result = win === a ? 'win' : win ? 'loss' : 'tie';
+    rankResult(result, a.score - b.score);
+    // Signed in: the server pays the same haul (it works out the bonuses itself), and its numbers win.
+    if (window.MinedCloud) MinedCloud.finishMatch(match.ticket, { result: result, margin: a.score - b.score, answers: answers, daily: gotDaily });
     $('#haul').innerHTML = '<div class="haul-title">' + esc(a.name) + '\'s haul</div>' +
       '<div class="wallet">' + haul.map(function (n, t) { return n ? oreChip(t, '+' + n) : ''; }).join('') + '</div>' +
       (extras.length ? '<div class="haul-extra">' + extras.join(' · ') + '</div>' : '');

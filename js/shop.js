@@ -4,7 +4,8 @@
   Left: a live preview of your miner in the cage (it pulls the lever and takes
   a little ride now and then). Right: the items by category. Click an item to
   try it on; buy it if you like it. The smelter turns 4 of an ore into 1 of the
-  next one up. Everything is saved on this device (js/cosmetics.js).
+  next one up. Saved on this device (js/cosmetics.js); signed in, the server
+  checks every purchase and smelt (js/cloud.js).
 */
 (function () {
   var Cos = window.Cosmetics, T = window.THEME, Chip = window.Sfx, Rig = window.MinedRig, Game = window.MinedGame;
@@ -140,7 +141,8 @@
   $('#results-shop').addEventListener('click', function () { open('results'); });
   $('#shop-back').addEventListener('click', function () { Game.show('menu'); });
   document.addEventListener('mined:screen', function (e) { if (e.detail === 'menu') refreshWallets(); });
-  document.addEventListener('mined:profile', refreshWallets);   // signed in or out (js/cloud.js)
+  // Signed in or out, or the server corrected a purchase (js/cloud.js).
+  document.addEventListener('mined:profile', function () { if ($('#shop').classList.contains('active')) refreshAll(); else refreshWallets(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('#shop').classList.contains('active')) Game.show('menu'); });
   refreshWallets();
 
