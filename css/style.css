@@ -446,3 +446,13 @@ button { cursor: pointer; }
 .db-veins { flex: none; width: 64px; text-align: right; font-size: 13px; opacity: .65; }
 .db-gap { text-align: center; opacity: .5; line-height: 1; padding: 2px 0; }
 .db-go { display: block; margin: 14px auto 0; }
+.daily-strip { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 8px 12px; background: #1d130c; border: 2px solid #6b4a2b; }
+.daily-strip.hidden { display: none; }
+.ds-text { flex: 1; min-width: 0; text-align: left; }
+.ds-title { color: #ffd23f; font-size: 15px; }
+.ds-line { font-size: 13px; color: #e8c9a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-line b { color: #fff3c4; }
+.ds-btns { display: flex; gap: 6px; flex: none; }
+.ds-btns .small { margin: 0; }
+.ds-dig { background: #ffd23f; color: #2a1406; }
+@media (max-width: 520px) { .daily-strip { flex-direction: column; align-items: stretch; } .ds-btns { justify-content: center; } }

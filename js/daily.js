@@ -37,9 +37,27 @@
       : '<b>Daily Mineshaft:</b> everyone digs the same 7 prompts, one run a day, racing today\'s leader.';
     note.innerHTML += '<button class="small link" data-db="open" type="button">Leaderboard</button>';
   }
-  function load() {
-    return Cloud.board().then(function (b) { if (b) last = b; drawNote(); return b; });
+  // ---- The strip on the menu: today's mineshaft at a glance ----
+  var strip = $('#daily-strip');
+  function drawStrip() {
+    if (!strip) return;
+    var b = last;
+    if (!b) { strip.classList.add('hidden'); return; }
+    var lead = b.top[0], me = b.me, line;
+    if (me) line = 'You: <b>' + me.score + ' pts, #' + me.rank + '</b> of ' + b.miners + (lead && !lead.me ? ' · leader ' + esc(lead.name) + ' ' + lead.score : me.rank === 1 ? ' · you\'re on top!' : '');
+    else if (lead) line = b.miners + ' miner' + (b.miners === 1 ? '' : 's') + ' today · leader <b>' + esc(lead.name) + ' ' + lead.score + ' pts</b>';
+    else line = 'Nobody has finished today\'s run yet. Set the pace!';
+    var dig = Cloud.user() && !me;
+    strip.innerHTML = '<div class="ds-text"><div class="ds-title">⛏ Daily Mineshaft</div><div class="ds-line">' + line + '</div></div>' +
+      '<div class="ds-btns">' + (dig ? '<button class="small ds-dig" data-db="play" type="button">' + (b.playing ? 'Close out my run' : 'Dig today\'s run') + '</button>' : '') +
+      '<button class="small" data-db="open" type="button">Leaderboard</button></div>';
+    strip.classList.remove('hidden');
   }
+  function load() {
+    return Cloud.board().then(function (b) { if (b) last = b; drawNote(); drawStrip(); return b; });
+  }
+  // Keep it fresh while the menu is showing.
+  setInterval(function () { if (!document.hidden && $('#menu').classList.contains('active')) load(); }, 60000);
 
   // ---- The leaderboard panel ----
   function row(x, cls) {
