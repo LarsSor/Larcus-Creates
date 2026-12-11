@@ -61,11 +61,14 @@
     var body = modal.querySelector('.acct-body');
     if (kind === 'signin') {
       body.innerHTML = '<h3>Save your progress</h3>' +
+        '<button class="google-btn" id="acct-google"><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>' +
+        '<div class="or"><span>or use your email</span></div>' +
         '<p>Enter your email and we\'ll send you a sign-in link. No password needed.</p>' +
         '<input id="acct-email" class="field" type="email" autocomplete="email" placeholder="you@example.com">' +
         '<div class="acct-msg"></div>' +
         '<div class="row"><button class="big" id="acct-send">Send link</button><button class="big alt" id="acct-close">Not now</button></div>' +
         '<p class="hint">Your email is only used to sign you in. <a href="privacy.html" target="_blank">Privacy</a></p>';
+      if (pendingError) { msg(pendingError, true); pendingError = ''; }
       setTimeout(function () { $('#acct-email').focus(); }, 30);
     } else {
       body.innerHTML = '<h3>' + (name ? 'Change your name' : 'Pick a miner name') + '</h3>' +
@@ -84,6 +87,7 @@
     var b = e.target.closest('button'); if (!b || busy) return;
     if (b.id === 'acct-close') { Chip.blip(); closeModal(); }
     else if (b.id === 'acct-send') sendLink();
+    else if (b.id === 'acct-google') google();
     else if (b.id === 'acct-savename') saveName();
   });
   modal.addEventListener('keydown', function (e) {
@@ -98,7 +102,14 @@
     busy = true; msg('Sending…');
     sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.href.split('#')[0] } }).then(function (r) {
       busy = false;
-      if (r.error) { Chip.bad(); msg(/rate|seconds/i.test(r.error.message) ? 'Too many tries. Wait a minute and try again.' : r.error.message, true); return; }
+      if (r.error) {
+        Chip.bad();
+        var m = r.error.message || '';
+        // Two different limits: one per person (a minute between links), one for the whole game (emails per hour).
+        msg(/seconds/i.test(m) ? 'You just asked for a link. Wait a minute, then try again.' :
+          /rate limit/i.test(m) ? 'Lots of miners are signing in right now. Please try again a bit later.' : m, true);
+        return;
+      }
       Chip.good();
       modal.querySelector('.acct-body').innerHTML = '<h3>Check your inbox</h3>' +
         '<p>We sent a sign-in link to <b>' + esc(email) + '</b>. Open it on this device and you\'re in.</p>' +
@@ -106,6 +117,25 @@
         '<div class="row"><button class="big alt" id="acct-close">OK</button></div>';
     });
   }
+
+  // Google: off to Google's account picker, then back here signed in (Supabase handles the handshake).
+  function google() {
+    busy = true; msg('Opening Google…');
+    sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split('#')[0] } }).then(function (r) {
+      if (r.error) { busy = false; Chip.bad(); msg('Google sign-in isn\'t available right now. Use your email instead.', true); }
+    });
+  }
+  // Came back from a sign-in that didn't work (an expired link, or you cancelled at Google)?
+  var pendingError = '';
+  (function () {
+    var q = new URLSearchParams(location.hash.slice(1) + '&' + location.search.slice(1));
+    var err = q.get('error_description') || q.get('error');
+    if (!err) return;
+    pendingError = /expired|invalid/i.test(err) ? 'That sign-in link has expired or was already used. Ask for a new one.' :
+      /access_denied|cancel|denied/i.test(err + ' ' + (q.get('error') || '')) ? 'Sign-in was cancelled. Try again whenever you like.' : 'Sign-in didn\'t work: ' + err.replace(/\+/g, ' ');
+    history.replaceState(null, '', location.pathname);
+    setTimeout(function () { if (sb && !user) openModal('signin'); }, 300);
+  })();
 
   // Names: short, plain, and nothing rude.
   var RUDE = ['fuck', 'shit', 'cunt', 'bitch', 'nigg', 'fag', 'retard', 'whore', 'slut', 'rape', 'nazi', 'hitler', 'penis', 'vagina', 'cock', 'dick', 'pussy', 'porn', 'sex', 'kys'];

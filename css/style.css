@@ -386,3 +386,10 @@ button { cursor: pointer; }
 .acct-msg.bad { color: #ff7a6a; }
 .acct-box a, .legal a { color: #a07a4e; }
 .legal { margin: 10px 0 0; font-size: 12px; text-align: center; }
+/* Continue with Google (follows Google's button style: white, the G logo, plain text) */
+.google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin: 6px 0 4px; padding: 10px 14px;
+  background: #fff; color: #1f1f1f; border: 1px solid #747775; border-radius: 4px; font: 500 15px Roboto, Arial, sans-serif; cursor: pointer; }
+.google-btn:hover { background: #f2f2f2; }
+.g-logo { width: 18px; height: 18px; }
+.acct-box .or { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; font-size: 13px; opacity: .6; }
+.acct-box .or::before, .acct-box .or::after { content: ''; flex: 1; height: 1px; background: #6b4a2b; }
