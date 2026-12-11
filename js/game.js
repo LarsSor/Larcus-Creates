@@ -1089,7 +1089,7 @@
     if (match.local) startDigging(p); else match.players.forEach(startDigging);
     ui.result.innerHTML = (match.local && r.turn === 1 ? esc(match.players[0].name) + ' has dug. No peeking! ' : '') +
       (classic() ? 'Go niche: rarer answers score more and drop you deeper.'
-        : 'Dig into the wall. Each answer must be <b>rarer</b> than the last. Cash out before it caves in!');
+        : 'Dig into the wall. Each answer must be <b>rarer</b> than the last, and every vein adds up. Cash out before it caves in!');
   }
 
   function badge(res) {
@@ -1109,8 +1109,9 @@
     and uncovers a vein of its rarity. Then: dig deeper (the next answer must be
     RARER than the one you've banked) or cash out. A dig that isn't rarer, isn't
     in the mine, or hits an answer your opponent already dug caves the tunnel in,
-    and you lose what you banked. Only your deepest answer counts, so leading
-    with a common answer on purpose gains you nothing.
+    and you lose what you banked. Every vein in your tunnel scores when you get
+    it home (Copper, then Gold, then Diamond = 30 + 75 + 100), so starting
+    common and working rarer pays, as long as you don't push it too far.
     Classic rules: one answer per prompt, no pushing your luck.
   */
   // Each tunnel has a vein of every rarity waiting in the rock: Coal close by, Diamond
@@ -1141,6 +1142,8 @@
     tn.fl = fl; tn.ramps = ramps; tn.deep = base + 30; tn.cavs = [];
   }
   function footY(tn, u) { return tn.y + tn.fl[clamp(Math.round(u), 0, tn.fl.length - 1)]; }
+  // What a tunnel is worth if you get it home: every vein in it adds up.
+  function haul(D) { return D.tunnel.reduce(function (s, a) { return s + (a.tier >= 0 ? T.rarity[a.tier].points : 0); }, 0); }
   function newDig() { return { tunnel: [], banked: null, done: false, leaving: false, busyUntil: 0, started: false, caved: null }; }
   // Seconds it would take to get back to the cage from where you are (or are digging to).
   function escSecs(p, D, now) {
@@ -1222,7 +1225,7 @@
       ui.input.value = '';
       ui.result.innerHTML = said(res) + '<span class="tier" style="color:' + R.color + '">' + R.name + ' vein</span>' +
         (last ? (res.tier >= 4 ? ' Nothing is rarer than Diamond. Cashing out!' : ' Cashing out!')
-          : ' <span class="wait">Banked +' + R.points + '. Dig deeper (rarer than ' + R.name + ') or cash out.</span>');
+          : ' <span class="wait">+' + R.points + ', haul ' + haul(D) + '. Dig deeper (rarer than ' + R.name + ') to add more, or cash out.</span>');
       setCash(p);
     }
     if (last) setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, digSecs * 1000 + 350);
@@ -1324,7 +1327,7 @@
     if (!D.banked || D.done || p.isBot || classic()) { b.classList.add('hidden'); return; }
     var R = T.rarity[D.banked.tier];
     b.classList.remove('hidden', 'warn', 'danger'); b.style.setProperty('--st', '1');
-    b.innerHTML = 'Cash out <span style="color:' + R.color + '">' + R.name + ' +' + R.points + '</span>';
+    b.innerHTML = 'Cash out <span style="color:' + R.color + '">+' + haul(D) + '</span>';
   }
 
   // A player is done with this prompt (cashed out, caved in, or out of time).
@@ -1406,7 +1409,7 @@
     ui.result.innerHTML = P.map(function (p) {
       var res = r.answers[p.i], D = r.dig[p.i], way = D.tunnel.slice(0, res.caved && res.caved !== 'caught' ? D.tunnel.length : -1);
       var path = way.map(function (a) { return '<span style="color:' + T.rarity[a.tier].color + '">' + esc(show2(a)) + '</span>'; }).join(' → ');
-      var end = res.caved ? '<s>' + esc(res.name ? show2(res) : res.typed) + '</s> ' + badge(res) : said(res) + badge(res);
+      var end = res.caved ? '<s>' + esc(res.name ? show2(res) : res.typed) + '</s> ' + badge(res) : said(res) + badge(res) + (res.tier >= 0 ? ' <b>+' + (haul(D) || T.rarity[res.tier].points) + '</b>' : '');
       return '<span class="who p' + p.i + '">' + esc(p.name) + ':</span> ' + (path ? path + ' → ' : '') + end;
     }).join('<br>') + (ex ? '<div class="rarer">Rare finds: ' + ex + '</div>' : '');
     ui.timer.style.width = '0%';
@@ -1416,7 +1419,10 @@
       var res = r.answers[p.i];
       setTimeout(function () {
         if (!live()) return;
-        if (res.tier >= 0) p.score += T.rarity[res.tier].points;
+        if (res.tier >= 0) {   // every vein in the tunnel counts
+          var pts = haul(r.dig[p.i]) || T.rarity[res.tier].points, lg = p.log[p.log.length - 1];
+          p.score += pts; if (lg && lg.q === r.pr.q) lg.pts = pts;
+        }
         flashCard(p, res.tier >= 0);
         showRarity(p, res);
       }, k * X.stagger * 1000);
@@ -2764,14 +2770,14 @@
       var w = match.live.view.winner; win = w < 0 ? null : w === match.live.seat ? a : b;
     }
     liveLeave();
-    var most = match.count * T.rarity[T.rarity.length - 1].points;
+    var most = match.count * (classic() ? T.rarity[T.rarity.length - 1].points : T.rarity.reduce(function (s, R) { return s + R.points; }, 0));
     $('#winner').textContent = win ? win.name + ' wins!' : "It's a tie!";
     $('#result-cols').innerHTML = ps.map(function (p) {
       var items = p.log.map(function (l) {
         var R = l.tier >= 0 ? T.rarity[l.tier] : null;
         return '<li><span class="gem" style="background:' + (R ? R.color : '#5a2a2a') + '"></span>' +
           (R ? esc(l.gen ? l.a : nice(l.a)) : '<span style="opacity:.6">' + (l.caved ? 'Cave-in' : 'No answer') + '</span>') +
-          ' <span style="margin-left:auto;opacity:.8">' + (R ? R.points : 0) + '</span></li>';
+          ' <span style="margin-left:auto;opacity:.8">' + (R ? (l.pts || R.points) : 0) + '</span></li>';
       }).join('');
       return '<div class="rcol"><h3 style="color:' + T.colors.players[p.i] + '">' + esc(p.name) + (p === win ? ' 🏆' : '') + '</h3>' +
         '<div class="big-num">' + p.score + ' <span class="of">/ ' + most + '</span></div>' +

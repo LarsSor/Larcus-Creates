@@ -90,7 +90,8 @@ export function tick(st, now) {
 }
 
 function reveal(st, now) {
-  st.seats.forEach((s, i) => { if (s.result.tier >= 0) st.scores[i] += POINTS[s.result.tier]; });
+  // Cashed out: every vein in the tunnel scores (Copper + Gold + Diamond...). Caved in: nothing.
+  st.seats.forEach((s, i) => { if (s.result.tier >= 0) st.scores[i] += s.dig.reduce((t, a) => t + POINTS[a.tier], 0) || POINTS[s.result.tier]; });
   st.history.push({ prompt: st.prompts[st.round], results: st.seats.map(s => s.result), digs: st.seats.map(s => s.dig) });
   st.v++;
   if (st.round + 1 >= st.prompts.length) {

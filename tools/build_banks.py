@@ -308,6 +308,151 @@ LETTERS = [
 ]
 AWKWARD = 'ZXQ'  # "with Z in its name" only for countries: elsewhere it's more puzzle than fun
 
+# ---------------------------------------------------------------------------
+# ROTATION 2 (python tools/build_banks.py --rotation 2)
+# A second set of prompts: handwritten ones in js/prompts/r2/, banks written to
+# js/banks/r2/. Rotation 1 (everything above) stays in the project, untouched;
+# index.html says which rotation the game plays.
+BASES.update({
+    'horses': ('?item wdt:P31 wd:Q1160573 .', 2, False),
+    'lakes': ('?item wdt:P31 wd:Q23397 .', 15, False),
+    'volcanoes': ('?item wdt:P31/wdt:P279* wd:Q8072 .', 6, False),
+    'museums': ('?item wdt:P31 ?t . VALUES ?t { wd:Q33506 wd:Q207694 wd:Q588140 wd:Q1007870 }', 25, False),
+    'waterfalls': ('?item wdt:P31 wd:Q34038 .', 4, False),
+    'deserts': ('?item wdt:P31 wd:Q8514 .', 4, False),
+    'rappers': ('?item wdt:P106 wd:Q2252262 .', 20, False),
+    'actors': ('?item wdt:P106 ?o . VALUES ?o { wd:Q33999 wd:Q10800557 wd:Q10798782 }', 45, False),
+    'authors': ('?item wdt:P106 ?o . VALUES ?o { wd:Q36180 wd:Q6625963 wd:Q49757 wd:Q214917 }', 45, False),
+    'sitcoms': ('?item wdt:P31 wd:Q5398426 ; wdt:P136 wd:Q170238 .', 6, False),
+    'tennis': ('?item wdt:P106 wd:Q10833314 .', 15, False),
+    'basketball': ('?item wdt:P106 wd:Q3665646 .', 15, False),
+    'f1': ('?item wdt:P106 wd:Q10841764 .', 6, False),
+    'constellations': ('?item wdt:P31 wd:Q8928 .', 1, True),
+    'diseases': ('?item wdt:P31 wd:Q12136 .', 30, False),
+    'cocktails': ('{ ?item wdt:P31/wdt:P279* wd:Q134768 } UNION { ?item wdt:P279+ wd:Q134768 }', 3, False),
+    'cakes': ('{ ?item wdt:P31/wdt:P279* wd:Q13276 } UNION { ?item wdt:P279+ wd:Q13276 }', 3, False),
+    'soups': ('{ ?item wdt:P31/wdt:P279* wd:Q41415 } UNION { ?item wdt:P279+ wd:Q41415 }', 3, False),
+    'cardgames': ('?item wdt:P31/wdt:P279* wd:Q142714 .', 4, False),
+    'games': ('?item wdt:P31 wd:Q7889 .', 15, False),
+})
+
+R2_EXTEND = [
+    ('horses', 'horses', 'Name a breed of horse', ''),
+    ('lakes', 'lakes', 'Name a lake', ''),
+    ('volcanoes', 'volcanoes', 'Name a volcano', ''),
+    ('museums', 'museums', 'Name a famous museum', ''),
+    ('waterfalls', 'waterfalls', 'Name a waterfall', ''),
+    ('deserts', 'deserts', 'Name a desert', ''),
+    ('rappers', 'rappers', 'Name a rapper', ''),
+    ('actors', 'actors', 'Name a famous actor or actress', ''),
+    ('authors', 'authors', 'Name a famous author', ''),
+    ('sitcoms', 'sitcoms', 'Name a TV sitcom', ''),
+    ('tennis', 'tennis', 'Name a famous tennis player', ''),
+    ('basketball', 'basketball', 'Name a famous basketball player', ''),
+    ('f1', 'f1', 'Name a Formula 1 driver, past or present', ''),
+    ('constellations', 'constellations', 'Name a constellation', ''),
+    ('diseases', 'diseases', 'Name a disease or illness', ''),
+    ('cocktails', 'cocktails', 'Name a cocktail', ''),
+    ('cakes', 'cakes', 'Name a type of cake', ''),
+    ('soups', 'soups', 'Name a soup', ''),
+    ('cardgames', 'cardgames', 'Name a card game', ''),
+]
+
+def _country(q, name, base='allcities', noun='a city', cat='Places', min_sl=12):
+    return (f'{base.replace("all", "")}-{name.lower().replace(" ", "")}', cat, f'Name {noun} in {name}', base,
+            f'?item wdt:P17 wd:{q} .', min_sl)
+
+def _taxon2(bid, prompt, qs, min_sl):
+    branches = ' UNION '.join(f'{{ ?item wdt:P171+ wd:{q} }}' for q in qs.split())
+    return (f'animals-{bid}', 'Animals & Nature', prompt, None,
+            f'?item wdt:P105 ?rank . VALUES ?rank {{ wd:Q7432 wd:Q34740 wd:Q35409 }} {branches}', min_sl)
+
+R2_VARIANTS = [
+    # Films
+    *[(f'films-{d}s', 'Pop Culture', f'Name a film from the {d}s', 'films',
+       f'?item wdt:P577 ?r . FILTER(YEAR(?r) >= {d} && YEAR(?r) < {d} + 10)', None) for d in (2000, 2010)],
+    ('films-scifi', 'Pop Culture', 'Name a science fiction film', 'films', '?item wdt:P136 wd:Q471839 .', 15),
+    ('films-comedy', 'Pop Culture', 'Name a comedy film', 'films', '?item wdt:P136 wd:Q157443 .', 15),
+    ('films-action', 'Pop Culture', 'Name an action film', 'films', '?item wdt:P136 wd:Q188473 .', 15),
+    # Music, games, heroes
+    ('bands-us', 'Pop Culture', 'Name an American band', 'bands', '?item wdt:P495 wd:Q30 .', None),
+    ('heroes-marvel', 'Pop Culture', 'Name a Marvel character', None,
+     '?item wdt:P1080 wd:Q931597 ; wdt:P31/wdt:P279* wd:Q1114461 .', 8),
+    ('heroes-dc', 'Pop Culture', 'Name a DC Comics character', None,
+     '?item wdt:P1080 wd:Q1152150 ; wdt:P31/wdt:P279* wd:Q1114461 .', 8),
+    ('gods-greek', 'Science & History', 'Name a Greek god or goddess', None, '?item wdt:P31 wd:Q22989102 .', 5),
+    ('gods-norse', 'Science & History', 'Name a Norse god or goddess', None, '?item wdt:P31 wd:Q16513881 .', 4),
+    # Countries
+    # Land borders only: Wikidata's "shares border with" also counts sea borders (Japan, the Philippines...).
+    ('countries-borderchina', 'Places', 'Name a country that borders China', 'countries',
+     '?item wdt:P47 wd:Q148 . MINUS { ?item wdt:P31 wd:Q112099 } FILTER(?item NOT IN (wd:Q884, wd:Q865))', None),
+    ('countries-english', 'Places', 'Name a country where English is an official language', 'countries', '?item wdt:P37 wd:Q1860 .', None),
+    ('countries-eu', 'Places', 'Name a country in the European Union', 'countries', '?item wdt:P463 wd:Q458 .', None),
+    ('countries-commonwealth', 'Places', 'Name a Commonwealth country', 'countries', '?item wdt:P463 wd:Q7785 .', None),
+    ('countries-oceania', 'Places', 'Name a country in Oceania', 'countries', '?item wdt:P30 wd:Q538 .', None),
+    # Cities by country
+    _country('Q183', 'Germany'), _country('Q142', 'France'), _country('Q38', 'Italy'), _country('Q29', 'Spain'),
+    _country('Q145', 'the UK'), _country('Q17', 'Japan'), _country('Q668', 'India'), _country('Q155', 'Brazil'),
+    # Rivers, mountains, islands
+    # Russia counts as Asia in Wikidata, so its rivers (the Volga...) only count if they're in Asia themselves.
+    ('rivers-asia', 'Places', 'Name a river in Asia', 'rivers',
+     '{ ?item wdt:P30 wd:Q48 } UNION { ?item wdt:P17 ?cc . ?cc wdt:P30 wd:Q48 . FILTER(?cc NOT IN (wd:Q159, wd:Q43)) }', 12), _cont('Q49', 'North America', 'rivers', 'a river', 'Places', 6),
+    _cont('Q18', 'South America', 'rivers', 'a river', 'Places', 5),
+    _cont('Q46', 'Europe', 'mountains', 'a mountain', 'Places', 14), _cont('Q48', 'Asia', 'islands', 'an island', 'Places', 6),
+    # Animals
+    _taxon2('owl', 'Name an owl', 'Q25222', 5), _taxon2('parrot', 'Name a parrot', 'Q31431', 6),
+    _taxon2('wildcat', 'Name a wild cat (lions, lynxes, ocelots...)', 'Q25265', 5),
+    _taxon2('lizard', 'Name a lizard', 'Q15879', 8), _taxon2('turtle', 'Name a turtle or tortoise', 'Q223044', 6),
+    _taxon2('spider', 'Name a spider', 'Q1357', 6), _taxon2('duck', 'Name a duck, goose or swan', 'Q7556', 8),
+    # Everyday & food
+    ('cars-japanese', 'Everyday Stuff', 'Name a Japanese car brand', 'carbrands', '?item wdt:P17 wd:Q17 .', 3),
+    ('cars-italian', 'Everyday Stuff', 'Name an Italian car brand', 'carbrands', '?item wdt:P17 wd:Q38 .', 3),
+    ('cars-american', 'Everyday Stuff', 'Name an American car brand', 'carbrands', '?item wdt:P17 wd:Q30 ; wdt:P31 wd:Q786820 .', 3),
+    ('cheese-italian', 'Food & Drink', 'Name an Italian cheese', 'cheese', '?item wdt:P495 wd:Q38 .', 2),
+    ('desserts-french', 'Food & Drink', 'Name a French dessert or pastry', 'desserts', '?item wdt:P495 wd:Q142 .', 3),
+]
+
+R2_SEEDS = {
+    'animals-owl': 'barn owl; snowy owl; great horned owl; tawny owl; eagle owl; burrowing owl; screech owl; little owl; '
+                   'long-eared owl; short-eared owl',
+    'animals-parrot': 'macaw; cockatoo; parakeet; budgie = budgerigar; cockatiel; lovebird; African grey = African grey parrot; '
+                      'kea; kakapo; lorikeet; conure; amazon parrot',
+    'animals-wildcat': 'lion; tiger; leopard; cheetah; jaguar; lynx; puma = cougar = mountain lion; panther; ocelot; bobcat; '
+                       'snow leopard; serval; caracal; wildcat',
+    'animals-lizard': 'gecko; iguana; chameleon; komodo dragon; monitor lizard; bearded dragon; skink; gila monster; '
+                      'frilled lizard; horned lizard',
+    'animals-turtle': 'sea turtle; tortoise; snapping turtle; leatherback turtle = leatherback; green turtle; loggerhead turtle; '
+                      'box turtle; terrapin; giant tortoise; galapagos tortoise',
+    'animals-spider': 'tarantula; black widow; wolf spider; jumping spider; huntsman spider; daddy long legs; '
+                      'funnel-web spider; redback spider; brown recluse; orb weaver; trapdoor spider',
+    'animals-duck': 'mallard; swan; goose; mute swan; black swan; canada goose; wood duck; mandarin duck; eider; teal; '
+                    'pintail; shoveler',
+    'cities-theuk': 'London; Manchester; Birmingham; Liverpool; Glasgow; Edinburgh; Leeds; Bristol; Cardiff; Belfast',
+    'cities-germany': 'Berlin; Munich; Hamburg; Frankfurt; Cologne; Stuttgart; Dusseldorf; Dresden',
+    'cities-france': 'Paris; Marseille; Lyon; Nice; Bordeaux; Toulouse; Lille; Strasbourg',
+    'cities-italy': 'Rome; Milan; Venice; Florence; Naples; Turin; Pisa; Bologna',
+    'cities-spain': 'Madrid; Barcelona; Seville; Valencia; Malaga; Bilbao; Granada',
+    'cities-japan': 'Tokyo; Osaka; Kyoto; Hiroshima; Nagoya; Yokohama; Sapporo',
+    'cities-india': 'Mumbai = Bombay; Delhi = New Delhi; Bangalore = Bengaluru; Kolkata = Calcutta; Chennai = Madras; Hyderabad',
+    'cities-brazil': 'Rio de Janeiro = Rio; Sao Paulo; Brasilia; Salvador',
+    'cars-american': 'Ford; Chevrolet = Chevy; Tesla; Jeep; Cadillac; Dodge; Chrysler; GMC; Lincoln; Buick',
+    'cars-japanese': 'Toyota; Honda; Nissan; Mazda; Subaru; Mitsubishi; Suzuki; Lexus',
+    'cars-italian': 'Ferrari; Lamborghini; Fiat; Maserati; Alfa Romeo; Lancia',
+}
+
+# Answers Wikidata gets wrong for one prompt: left out.
+DROP = {'films-2010s': {'Bad Cat'}, 'cars-american': {'America', 'American'}}
+
+R2_LETTERS = [  # rotation 1's letter prompts are skipped, so these are new ones
+    ('countries', 'a country', 'Places', 2),
+    ('allcities', 'a city', 'Places', 2),
+    ('dogs', 'a dog breed', 'Animals & Nature', 1),
+    ('bands', 'a band', 'Pop Culture', 1),
+    ('films', 'a film', 'Pop Culture', 1),
+    ('states', 'a US state', 'Places', 1),
+]
+ROTATION = 1  # set by --rotation N
+
 # A prompt is only fun if normal players can think of a few answers. "Well
 # known" = among the most famous 5% of its base list (50% for complete lists
 # like countries), or 50+ sitelinks when there's no base list. Prompts with
@@ -424,8 +569,8 @@ def clean(label):
 def handwritten():
     """The handwritten prompts in js/prompts/*.js: {prompt: [tier][answer][names]}."""
     prompts = {}
-    pdir = os.path.join(ROOT, 'js', 'prompts')
-    for f in sorted(os.listdir(pdir)):
+    pdir = os.path.join(ROOT, 'js', 'prompts', *([f'r{ROTATION}'] if ROTATION > 1 else []))
+    for f in sorted(x for x in os.listdir(pdir) if x.endswith('.js')):
         text = open(os.path.join(pdir, f), encoding='utf-8').read()
         for m in re.finditer(r"\[\s*'([^']*)'\s*,\s*'([^']*)'\s*,((?:\s*'(?:[^'\\]|\\.)*'\s*,?){5})\s*\]", text):
             tiers = re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(3))
@@ -483,7 +628,8 @@ def surname(name):
 
 
 def is_people(bank_id):
-    return bank_id.split('-')[0] in ('footballers', 'foot', 'artists', 'art', 'scientists', 'sci', 'explorers')
+    return bank_id.split('-')[0] in ('footballers', 'foot', 'artists', 'art', 'scientists', 'sci', 'explorers',
+                                     'rappers', 'actors', 'authors', 'tennis', 'basketball', 'f1')
 
 
 def write_bank(bank_id, prompt, rows, hand=None, closed=False, keep=None):
@@ -493,6 +639,8 @@ def write_bank(bank_id, prompt, rows, hand=None, closed=False, keep=None):
     for r in rows:
         main = clean(r['label'])
         if not main or (keep and not keep(main)):  # letter rules apply to the real name, not nicknames
+            continue
+        if main in DROP.get(bank_id, ()):
             continue
         names = [main] + [n for n in (clean(x) for x in r['alts']) if n and (not keep or keep(n))]
         short = shorter(main)
@@ -553,7 +701,7 @@ def first_letter(name):
     return s[:1].upper() if s and s[0].isalpha() else ''
 
 
-def letter_prompts(base, noun, cat, how_many, rows, closed):
+def letter_prompts(base, noun, cat, how_many, rows, closed, skip=()):
     """The easiest letter prompts for one base (most well-known answers first): (id, prompt, keep)."""
     need = MIN_ANSWERS_CLOSED if closed else MIN_ANSWERS
     cut, min_known = known_cut(rows, closed), (MIN_KNOWN_CLOSED if closed else MIN_KNOWN)
@@ -568,12 +716,25 @@ def letter_prompts(base, noun, cat, how_many, rows, closed):
             if count >= need and known >= min_known:
                 found.append((-known, f'{base}-{kind}-{L.lower()}', prompt, keep))
     found.sort(key=lambda x: x[0])
+    found = [f for f in found if f[1] not in skip]
     return [(i, p, k) for _, i, p, k in found[:how_many]]
 
 
 # ---------------------------------------------------------------------------
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    global ROTATION, OUT, EXTEND, VARIANTS, LETTERS, SEEDS
+    argv = sys.argv[1:]
+    if '--rotation' in argv:
+        i = argv.index('--rotation'); ROTATION = int(argv[i + 1]); del argv[i:i + 2]
+    skip_letters = set()
+    if ROTATION > 1:
+        if ROTATION != 2:
+            sys.exit('only rotations 1 and 2 exist')
+        r1 = open(os.path.join(OUT, 'index.js'), encoding='utf-8').read()
+        skip_letters = set(re.findall(r'"([a-z]+-(?:start|has)-[a-z])"', r1))
+        OUT = os.path.join(OUT, f'r{ROTATION}')
+        EXTEND, VARIANTS, LETTERS, SEEDS = R2_EXTEND, R2_VARIANTS, R2_LETTERS, R2_SEEDS
+    args = [a for a in argv if not a.startswith('--')]
     probe, offline = '--probe' in sys.argv, '--cached' in sys.argv
     niche_ok = '--niche' in sys.argv
     wanted = lambda i: (not args or any(fnmatch.fnmatch(i, a) for a in args)) and \
@@ -626,7 +787,7 @@ def main():
             continue
         try:
             rows = base_rows.get(base) or rows_for(base, base)
-            for bank_id, prompt, keep in letter_prompts(base, noun, cat, how_many, rows, BASES[base][2]):
+            for bank_id, prompt, keep in letter_prompts(base, noun, cat, how_many, rows, BASES[base][2], skip_letters):
                 if write_bank(bank_id, prompt, rows, closed=BASES[base][2], keep=keep):
                     made['new'].append([cat, prompt, bank_id])
         except Exception as e:
@@ -646,10 +807,13 @@ def write_index(made, partial):
         m1 = re.search(r'BANK_FILES = (\{.*?\});', text, re.S); m2 = re.search(r'BANK_PROMPTS = (\[.*?\]);\s*$', text, re.S)
         old_extend = json.loads(m1.group(1)) if m1 else {}
         old_new = json.loads(m2.group(1)) if m2 else []
+    # The game loads 'js/banks/' + file + '.js', so rotation 2's files are 'r2/<id>'.
+    pre = f'r{ROTATION}/' if ROTATION > 1 else ''
+    made = {'extend': {p: pre + b for p, b in made['extend'].items()}, 'new': [[c, p, pre + b] for c, p, b in made['new']]}
     extend = {**old_extend, **made['extend']}
     ids = {b for _, _, b in made['new']}
     new = [v for v in old_new if v[2] not in ids] + made['new']
-    exists = lambda b: os.path.exists(os.path.join(OUT, b + '.js'))
+    exists = lambda b: os.path.exists(os.path.join(ROOT, 'js', 'banks', b + '.js'))
     extend = {p: b for p, b in extend.items() if exists(b)}
     new = [v for v in new if exists(v[2])]
     os.makedirs(OUT, exist_ok=True)

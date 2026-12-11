@@ -1,0 +1,8 @@
+// Made by tools/build_banks.py from Wikidata. Don't edit by hand: edit js/prompts/ or the script.
+(window.MINED_BANK || function () {})("Name a country in the European Union", [
+"France = FRA = Francia = French Republic = République française",
+"Italy = ITA = Italia = Italian Republic = Republic of Italy; Germany = BRD = DEU = FRG = GER = Federal Republic of Germany",
+"Finland = FIN = Suomi = Finnia = Suomen tasavalta = Republiken Finland = Republic of Finland = Land of Thousand Lakes; Spain = ESP = Kingdom of Spain; United Kingdom = G B = GBR = U K = G.B. = U.K. = Britain = G. B. R.; Poland = POL = Polonia = Republic of Poland; Belgium = BEL = Kingdom of Belgium",
+"Greece = GRC = GRE = Ellada = Hellas = Greek Republic = Hellas, Greece = Hellenic Republic; Portugal = POR = PRT = Portuguese Republic = República Portuguesa; Austria = AUT = Republic of Austria; Sweden = SWE = Swedish Kingdom = Kingdom of Sweden; Bulgaria = BGR = BUL = Bulgarian Republic = Republic of Bulgaria; Hungary = HUN; Croatia = CRO = HRV = Republic of Croatia; Czech Republic = CZE = CZR = Czechia = Česká republika",
+"Estonia = EST = Eesti = Estland = Eesti Vabariik = Republic of Estonia; Lithuania = LTU = Lietuvos Respublika = Republic of Lithuania; Romania = ROU = Rumania = Roumania; Ireland = IRL = Éire = Irlanda = Hibernia = Irlandia = Irish Republic = Southern Ireland; Slovakia = SVK = Slovak Republic; Latvia = LAT = LVA = Leţmо̄ = Latveja = Latvija = Leţmо̄ Vabāmо̄ = Latvian Republic; Luxembourg = LUX = Luxemburg = Grand Duchy of Luxembourg; Slovenia = SLO = SVN = Slovenija = Republika Slovenija = Republic of Slovenia; Cyprus = CYP = Republic of Cyprus = Greek Cypriot State = Greek Administration of Southern Cyprus; Malta = MLT = Republic of Malta"
+]);
