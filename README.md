@@ -66,6 +66,10 @@ The prompt sits at the top of the screen and the answer box at the bottom, with 
 two miners in the middle.
 
 - **Match length:** Daily 7 (the same 7 prompts for everyone today), or 8, 12 or 20 prompts.
+- **Weather:** each day has its own weather above the mine (sunny, cloudy, fog, rain,
+  thunderstorm, snow or northern lights), the same for everyone and fitting the season.
+  The menu shows today's. A new day, for the weather and the Daily 7, starts at midnight
+  Eastern time ([js/weather.js](js/weather.js)).
 - **Topics:** mixed, or one of Food & Drink, Animals & Nature, Places, Pop Culture, Sport,
   Everyday Stuff, Science & History.
 - **Opponents:** **Online 1v1** (a rival matched to your level; when few players are online
@@ -214,6 +218,7 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `supabase/live.sql` | Live 1v1 matchmaking: the waiting list and the pairing rules. |
 | `supabase/friends.sql` | Friends, who's online, and friendly challenges. |
 | `js/friends.js` | The Friends panel and the challenge pop-up. |
+| `js/weather.js` | What day it is (Eastern time) and that day's weather. |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |
 | `supabase/referee.sql` | The server keeps the books: locks ores, items and rank, and adds the shop, smelter and match-payout functions. |

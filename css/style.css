@@ -69,6 +69,8 @@ button { cursor: pointer; }
   width: min(420px, 90%); image-rendering: pixelated; image-rendering: crisp-edges;
 }
 .tagline { text-align: center; color: #e8c9a0; margin: 0 0 16px; }
+.weather-line { text-align: center; color: #9fb6d0; font-size: 0.85em; margin: -10px 0 14px; }
+.weather-line:empty { display: none; }
 .press { text-align: center; color: #ffd23f; margin: 0; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .opt { margin: 12px 0; }
