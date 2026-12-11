@@ -1,4 +1,4 @@
--- MINED: live 1v1 matchmaking (Stage 3, push 2).
+-- MINED: live 1v1 (Stage 3): matchmaking, and where the referee keeps each match.
 --
 -- A waiting list. While you search, the game checks in about once a second
 -- (mined_queue). The server pairs you with someone waiting for the same kind of
@@ -29,6 +29,11 @@ create table if not exists public.live_matches (
   created_at timestamptz not null default now()
 );
 create index if not exists live_matches_created on public.live_matches (created_at);
+-- The referee (supabase/functions/referee) keeps the match here: prompts, clock, digs, scores.
+-- "ver" goes up with every change, so two moves at the same instant can't overwrite each other.
+alter table public.live_matches
+  add column if not exists ref jsonb,
+  add column if not exists ver int not null default 0;
 
 alter table public.queue enable row level security;          -- no policies: only the functions below touch these
 alter table public.live_matches enable row level security;
@@ -66,6 +71,7 @@ begin
   delete from public.queue where seen_at < now() - interval '6 seconds' and match_id is null;
   delete from public.queue where joined_at < now() - interval '2 minutes';
   delete from public.live_matches where state = 'starting' and created_at < now() - interval '10 minutes';
+  delete from public.live_matches where created_at < now() - interval '2 days';
 
   select * into q from public.queue where player = uid for update;
   -- Someone already paired with you.

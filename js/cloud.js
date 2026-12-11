@@ -344,6 +344,14 @@
     return { result: result, cancel: function () { stop = true; } };
   }
   function leaveLive(m) { if (m && m.channel) sb.removeChannel(m.channel); }
+  // Ask the referee (the "referee" Edge Function). Resolves with its answer, or null if it couldn't be reached.
+  function referee(body) {
+    if (!user) return Promise.resolve(null);
+    return sb.functions.invoke('referee', { body: body }).then(function (r) {
+      if (r.error) { if (window.console) console.warn('MINED referee:', r.error.message || r.error); return null; }
+      return r.data;
+    }, function () { return null; });
+  }
 
   function link(u) {
     if (user && user.id === u.id) return;
@@ -384,5 +392,5 @@
   render();
 
   window.MinedCloud = { user: function () { return user; }, name: function () { return name; },
-    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive };
+    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee };
 })();

@@ -152,6 +152,7 @@
     document.dispatchEvent(new CustomEvent('mined:screen', { detail: id }));
   }
   function toMenu() {
+    liveLeave();
     // Walking out of a ranked match counts as a loss.
     if (match && match.ranked && !match.ranked.done) {
       match.ranked.done = true; window.Ranked.record('forfeit', 0, match.ranked.opp);
@@ -974,12 +975,30 @@
           mm.onclick = null;
           if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
           if (!live) return found();
-          // Found a real player! Live rounds come in the next update, so for now this
-          // match is still played against an AI miner.
-          mm.innerHTML = '<div class="mm-title">Found a real player!</div><div class="mm-vs">' + esc(live.rival.name) + ' ' + R.badge(live.rival.rating) + '</div>' +
-            '<div class="mm-sub">Live rounds are coming in the next update, so this one is against an AI miner.</div>';
-          Chip.good();
-          setTimeout(function () { Cloud.leaveLive(live); found(); }, 2600);
+          // A real player! The referee sets the match up; the countdown ends as the first prompt appears.
+          liveBegin(live).then(function (resp) {
+            if (!match || match.id !== id) return;
+            var v = resp && resp.match;
+            if (!v) {   // couldn't reach the referee: an AI miner after all
+              var u = match.live.undo, p1 = match.players[1];
+              liveLeave(); match.live = null;
+              match.deck = u.deck; match.opp = u.opp; if (match.ranked) match.ranked.opp = u.opp;
+              p1.remote = false; p1.name = u.name; p1.look = u.look;
+              return found();
+            }
+            var o2 = match.opp;
+            mm.innerHTML = '<div class="mm-title">Rival found!</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
+              '<div class="mm-sub">A real player · live match</div>';
+            Chip.good();
+            match.count = v.count;
+            var go = livePerf(v.startAt) - performance.now() - 3 * 800;
+            if (go > 1200) setTimeout(function () { if (match && match.id === id) liveFetch(); }, go - 1000);   // the first prompt, ready in time
+            setTimeout(function () {
+              if (!match || match.id !== id) return;
+              mm.classList.add('hidden'); num.style.display = '';
+              step();
+            }, Math.max(1200, go));
+          });
         });
       } else setTimeout(found, 900 + Math.random() * 1700);
     } else { if (mm) mm.classList.add('hidden'); num.style.display = ''; setTimeout(step, 0); }
@@ -1026,7 +1045,12 @@
       return;
     }
     var pr = match.deck(match.ri), now = performance.now(), d = botProfile();
-    if (pr.bankOnly && !pr.bank) {  // its answers haven't arrived yet
+    if (match.live && !pr) {   // the referee hasn't told us this prompt yet
+      var lid = match.id; liveFetch();
+      setTimeout(function () { if (match && match.id === lid) startRound(); }, 200);
+      return;
+    }
+    if (pr.bankOnly && !pr.bank && !match.live) {  // its answers haven't arrived yet
       var file = window.BANK_FILES[pr.q];
       if (bankState[file] !== 'failed' && now - (match.waitSince || (match.waitSince = now)) < 8000) {
         var id = match.id;
@@ -1043,7 +1067,7 @@
     match.ri++;
     match.round = { pr: pr, answers: [null, null], turn: 0, reveal: false, start: now, dig: [newDig(), newDig()] };
     match.players.forEach(function (p) {
-      if (p.isBot) { p.botAt = now + rand(d.min, d.max) * 1000; p.botText = botAnswer(pr); }
+      if (p.isBot && !p.remote) { p.botAt = now + rand(d.min, d.max) * 1000; p.botText = botAnswer(pr); }
     });
     openTurn();
   }
@@ -1051,6 +1075,7 @@
     var r = match.round, p = activePlayer();
     r.turnStart = performance.now();
     r.endAt = r.turnStart + T.round.seconds * 1000;
+    if (match.live && match.live.view && match.live.view.round === match.ri - 1) r.endAt = livePerf(match.live.view.endAt);
     ui.root.className = 'qpanel p' + p.i;
     ui.card.className = 'qcard p' + p.i;
     void ui.card.offsetWidth; ui.card.classList.add('enter');
@@ -1161,11 +1186,18 @@
       return;
     }
     var mine = function (a) { return a.name === res.name; };
-    if (r.dig[1 - p.i].tunnel.some(mine)) return caveIn(p, res, 'minedout');
+    // Against the AI, an answer your rival already dug caves you in. Live, you may both say it.
+    if (!match.live && r.dig[1 - p.i].tunnel.some(mine)) return caveIn(p, res, 'minedout');
     if (res.tier === top) return stay(p, res);   // same rarity as your vein: nothing gained, nothing lost (but the clock runs)
+    if (match.live && !p.isBot) liveSend('dig', text);   // live: the referee records it too
     if (D.tunnel.some(mine)) return caveIn(p, res, 'again');
     if (res.tier <= top) return caveIn(p, res, 'notrarer');
-    // A good dig: the tunnel pushes on and a new vein shows at the end.
+    digIn(p, res);
+  }
+
+  // A good dig: the tunnel pushes on and a new vein shows at the end.
+  function digIn(p, res) {
+    var r = match.round, D = r.dig[p.i], now = performance.now(), id = match.id;
     var tn = p.tn, R = T.rarity[res.tier], last = res.tier >= 4 || classic();
     var target = veinU(tn, res.tier), stretches = (target - tn.goal) / tn.str;
     var digSecs = clamp(0.3 + stretches * 0.28, 0.55, 1.7);   // further veins take longer to reach
@@ -1194,7 +1226,7 @@
       setCash(p);
     }
     if (last) setTimeout(function () { if (match && match.id === id && match.round === r) cashOut(p); }, digSecs * 1000 + 350);
-    else if (p.isBot) botPlan(p);
+    else if (p.isBot && !p.remote) botPlan(p);
   }
 
   // The same rarity as the vein you're at: you stay where you are.
@@ -1235,7 +1267,9 @@
     p.tn.taken = true;
     p.carry = D.banked.tier; p.mBack = true;
     // Left in time? Then you're safe, so no need to watch a slow haul: zip back.
-    D.safe = (r.endAt - now) / 1000 > escSecs(p, D, now) + 0.15;
+    // (Live, the referee's clock decides: cashing out in time is always safe.)
+    D.safe = match.live ? true : (r.endAt - now) / 1000 > escSecs(p, D, now) + 0.15;
+    if (match.live && !p.isBot) liveSend('cash');
     if (audible(p)) { if (D.safe) Sfx.scurry(); else Chip.coin(); }
     if (!p.isBot) {
       lockInput(); ui.cash.classList.add('hidden');
@@ -1322,6 +1356,7 @@
       setTimeout(function () { if (match && match.id === id && match.round === r) openTurn(); }, 1600);
       return;
     }
+    if (match.live) return;   // live: the referee says when the round is over (liveSync)
     // A cave-in gets time to finish coming down before the reveal.
     var cav = r.answers.some(function (a) { return a && a.caved; });
     if (r.answers[0] && r.answers[1]) setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? (r.answers.some(function (a) { return a && a.caved === 'caught'; }) ? 2900 : 2000) : 900);
@@ -1406,8 +1441,133 @@
       });
       if (longest) Sfx.rumble(longest);
       ui.card.classList.add('leave');
-      setTimeout(function () { if (live()) startRound(); }, (longest + X.settle) * 1000);
+      setTimeout(function () { if (live()) { if (match.live) liveNextRound(); else startRound(); } }, (longest + X.settle) * 1000);
     }, X.dropAfter * 1000);
+  }
+
+  /* ---- Live 1v1: the referee runs the match (supabase/functions/referee) ----
+    Both players get the same prompts at the same moments, and a round ends when
+    both are done (or the clock runs out). Your moves show at once on your screen
+    and go to the referee; your rival's miner moves when the referee says so.
+    The live channel only carries "something changed" pings: the game then asks
+    the referee for the real state, so nobody can fake a move. */
+  function livePerf(serverMs) {   // a time on the referee's clock, on ours
+    return performance.now() + (serverMs - (Date.now() + match.live.offset));
+  }
+  function liveCall(op, text) {
+    var L = match && match.live, Cloud = window.MinedCloud; if (!L || !Cloud) return Promise.resolve(null);
+    var m = match;
+    return Cloud.referee({ action: 'live', match: L.id, op: op, text: text }).then(function (r) {
+      if (r && r.match && match === m) liveSync(r.match);
+      return r;
+    });
+  }
+  // Your move: in order, one at a time, then a ping so your rival looks.
+  function liveSend(op, text) {
+    var L = match.live, m = match;
+    L.q = L.q.then(function () { return liveCall(op, text); }).then(function (r) {
+      if (r && r.ok && match === m && L.ch) L.ch.send({ type: 'broadcast', event: 'ping', payload: {} });
+    }, function () {});
+  }
+  function liveFetch() {
+    var L = match && match.live; if (!L || L.fetching) return;
+    L.fetching = true;
+    liveCall('state').then(function () { L.fetching = false; }, function () { L.fetching = false; });
+  }
+  function liveLeave() {
+    var L = match && match.live; if (!L || L.left) return;
+    L.left = true; clearInterval(L.poll);
+    if (window.MinedCloud) MinedCloud.leaveLive({ channel: L.ch });
+  }
+  // The referee's word on the match: keep the clock, the prompts and the rival's miner in step.
+  function liveSync(v) {
+    var L = match.live; if (!L || !v) return;
+    L.offset = v.now - Date.now();
+    L.view = v;
+    if (v.prompt) L.prompts[v.round] = v.prompt;
+    if (v.prompt) { var pr = livePrompt(v.round); if (pr) loadBank(pr); }
+    var r = match.round, ri = match.ri - 1;
+    if (match.state !== 'playing' || !r || r.reveal || r.liveDone) return;
+    if (v.round === ri && v.phase === 'round') {
+      r.endAt = livePerf(v.endAt);
+      liveRival(v.seats[1 - L.seat], null);
+    } else if (v.history[ri]) liveReveal(v.history[ri]);
+  }
+  function livePrompt(i) {
+    var q = match.live.prompts[i];
+    return q ? PROMPTS.filter(function (p) { return p.q === q; })[0] : null;
+  }
+  // Move the rival's miner to match the referee: new veins, then how their turn ended.
+  // (Mid-round the referee only says how rare each vein is; the words come at the reveal.)
+  function liveRival(seat, names) {
+    var p = match.players[1], r = match.round, D = r.dig[1];
+    if (!D.started) return;
+    var have = r.liveRivalDigs || 0;
+    if (D.busyUntil > performance.now()) {   // still swinging: catch up in a moment
+      var id = match.id; clearTimeout(r.liveRetry);
+      r.liveRetry = setTimeout(function () { if (match && match.id === id && match.round === r && !r.reveal) liveRival(seat, names); }, D.busyUntil - performance.now() + 20);
+      return;
+    }
+    if (seat.dig.length > have && !D.done && !D.leaving) {
+      var a = seat.dig[have];
+      r.liveRivalDigs = have + 1;
+      digIn(p, { tier: a.tier, name: a.name || '?' + have, gen: true, typed: a.name || '' });
+      if (seat.dig.length > have + 1 || seat.done) return liveRival(seat, names);
+      return;
+    }
+    if (!seat.done || D.done || D.leaving) return;
+    var res = seat.result || {};
+    if (res.tier >= 0) cashOut(p);
+    else if (res.caved === 'caught') { if (D.banked) caveIn(p, { typed: '', name: D.banked.name, gen: true, tier: -1 }, 'caught'); else { D.done = true; p.mBack = true; finishTurn(p, { tier: -1, empty: true }); } }
+    else if (res.caved) caveIn(p, { typed: res.name || '', name: res.name || '', gen: true, tier: res.was }, res.caved);
+    else { D.done = true; p.mBack = true; finishTurn(p, { tier: -1, empty: true }); }
+  }
+  // The round is over on the referee: settle both turns its way, then the reveal.
+  function liveReveal(h) {
+    var L = match.live, r = match.round, me = L.seat, id = match.id;
+    if (r.liveDone) return;
+    r.liveDone = true;
+    match.players.forEach(function (p) {
+      var res = h.results[p.i === 0 ? me : 1 - me], D = r.dig[p.i];
+      if (D.done) return;
+      D.done = true; p.mBack = true;
+      if (res.tier >= 0) { p.carry = -1; finishTurn(p, D.banked && D.banked.tier === res.tier ? D.banked : { tier: res.tier, name: res.name, gen: true, typed: res.name }); }
+      else finishTurn(p, res.caved ? { tier: -1, caved: res.caved, typed: res.typed || '', name: res.name, gen: true, lost: D.banked } : { tier: -1, empty: true });
+    });
+    // Now everyone may see the rival's words.
+    var rs = h.results[1 - me], rd = h.digs[1 - me];
+    r.dig[1].tunnel = rd.map(function (a) { return { tier: a.tier, name: a.name, gen: true, typed: a.name }; });
+    if (rs.tier >= 0) r.answers[1] = { tier: rs.tier, name: rs.name, gen: true, typed: rs.name };
+    else if (rs.caved) r.answers[1] = { tier: -1, caved: rs.caved, name: rs.name, typed: rs.typed || rs.name || '', gen: true, lost: rd.length ? rd[rd.length - 1] : null };
+    var lg = match.players[1].log[match.players[1].log.length - 1];
+    if (lg && rs.tier >= 0) { lg.a = rs.name; lg.gen = true; }
+    var mine = h.results[me];   // your own result, as the referee scored it
+    if ((r.answers[0] && r.answers[0].tier) !== mine.tier) r.answers[0] = mine.tier >= 0 ? { tier: mine.tier, name: mine.name, gen: true, typed: mine.name } : { tier: -1, caved: mine.caved, empty: mine.empty, name: mine.name, typed: mine.typed || '' };
+    var cav = r.answers.some(function (a) { return a && a.caved; });
+    setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? 2200 : 900);
+  }
+  // After the ride down: the next prompt starts at the referee's time, for both of you.
+  function liveNextRound() {
+    var L = match.live, v = L.view, id = match.id;
+    var wait = v && v.phase === 'break' && v.nextAt ? Math.max(0, livePerf(v.nextAt) - performance.now()) : 0;
+    if (v && v.phase === 'break' && wait > 3200) setTimeout(function () { if (match && match.id === id) liveFetch(); }, wait - 3000);   // learn the next prompt
+    setTimeout(function () { if (match && match.id === id) startRound(); }, wait);
+  }
+  // A real rival was found (js/cloud.js): set the match up for live play.
+  function liveBegin(found) {
+    var p1 = match.players[1], R = window.Ranked;
+    match.live = { id: found.match, seat: found.seat, ch: found.channel, offset: 0, prompts: [], q: Promise.resolve(), view: null,
+      undo: { deck: match.deck, name: p1.name, look: p1.look, opp: match.opp } };
+    p1.name = found.rival.name; p1.remote = true; p1.isBot = true; p1.look = Cos.defaultLook();
+    if (p1.card) { p1.card.root.querySelector('.pname').textContent = p1.name; p1.card.root.querySelector('.ptitle').textContent = ''; }
+    match.opp = { kind: 'live', name: found.rival.name, rating: found.rival.rating, rank: R.rankOf(found.rival.rating) };
+    if (match.ranked) match.ranked.opp = match.opp;
+    var id = match.id, L = match.live;
+    match.deck = function (i) { return livePrompt(i); };
+    L.ch.on('broadcast', { event: 'ping' }, function () { if (match && match.id === id) liveFetch(); });
+    // A safety net in case a ping goes missing: look every few seconds.
+    L.poll = setInterval(function () { if (!match || match.id !== id) return clearInterval(L.poll); liveFetch(); }, 2500);
+    return liveCall('state');
   }
 
   // The big rarity reveal over a cage (drawn smooth, on the overlay).
@@ -1463,7 +1623,8 @@
         p.nextStep = now + (safe ? 85 : 170); p.stepK = !p.stepK; Sfx.step(p.stepK);
       }
       // The falling roof catches up with you: knocked flat, and the bag bursts.
-      if (tn.caved && !p.hitDone && now > tn.caveAt && p.mx - SHW > 0 && collapseFront(tn, now) <= p.mx - SHW + 2) { p.hitDone = true; buried(p, tn, now); }
+      if (tn.caved && !p.hitDone && now > tn.caveAt && p.mx - SHW > 0 && collapseFront(tn, now) <= p.mx - SHW + 2 &&
+          !(match.live && safe)) { p.hitDone = true; buried(p, tn, now); }
       var mv = clamp(want - p.mx, -sp * dt, sp * dt);
       if (p.fling) {   // thrown back down the tunnel into the cage
         var fk = clamp((now - p.fling.at) / p.fling.dur, 0, 1);
@@ -1680,6 +1841,8 @@
           Music.tension(lvl); Music.duck(false);
         }
         if (!ap.isBot && r.dig[ap.i].started && !r.dig[ap.i].done && left <= 0) timeUp(ap);
+        // Live: once the clock (and the referee's grace) is up, ask the referee to end the round.
+        if (match.live && now > r.endAt + 1700 && now > (match.live.lateAt || 0)) { match.live.lateAt = now + 1000; liveFetch(); }
         match.players.forEach(function (p) { stability(p, r.dig[p.i], now, left); });
         // The "leave by" notch on the clock.
         var vD = r.dig[ap.i], showL = !ap.isBot && !!vD.banked && !vD.done && !classic();
@@ -1694,7 +1857,7 @@
         }
         match.players.forEach(function (p) {
           var D = r.dig[p.i];
-          if (!p.isBot || D.done || !D.started) return;
+          if (!p.isBot || p.remote || D.done || !D.started) return;
           if (left <= 0) timeUp(p);
           else if (D.leaving) return;
           else if (D.banked && left / 1000 < escSecs(p, D, now) + p.botMargin) cashOut(p);   // time to go
@@ -2589,6 +2752,10 @@
     Sfx.end();
     var ps = match.players, a = ps[0], b = ps[1];
     var win = a.score === b.score ? (a.goal === b.goal ? null : (a.goal > b.goal ? a : b)) : (a.score > b.score ? a : b);
+    if (match.live && match.live.view && match.live.view.phase === 'over') {   // live: the referee's result
+      var w = match.live.view.winner; win = w < 0 ? null : w === match.live.seat ? a : b;
+    }
+    liveLeave();
     var most = match.count * T.rarity[T.rarity.length - 1].points;
     $('#winner').textContent = win ? win.name + ' wins!' : "It's a tie!";
     $('#result-cols').innerHTML = ps.map(function (p) {
