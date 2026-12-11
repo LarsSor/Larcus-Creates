@@ -7,6 +7,7 @@
 //        op "dig", "text"    dig an answer
 //        op "cash"           cash out what you've banked
 //        op "tick"           the clock ran out on your screen: end the round if it's over
+//        op "ready", "round" your reveal of that round is over (the next starts when both are)
 //   The rules are in live.js; the match is kept in the live_matches table (live.sql).
 //
 // Deploy: npx.cmd supabase functions deploy referee --remote=hvqaqavqedzlbpyzdenb --no-verify-jwt --use-api
@@ -100,8 +101,8 @@ async function live(me: string, body: Record<string, unknown>) {
     if (!st) { await catalog.load(); st = Live.start(m.mode, catalog.prompts, now); changed = true; }
     const v0 = st.v, phase0 = st.phase, round0 = st.round;
     let r: { reply: Record<string, unknown> } = { reply: { ok: true } };
-    if (op === 'dig' || op === 'cash' || op === 'tick') {
-      r = await Live.act(st, seat, { type: op, text: body.text }, now, (q: string, t: string) => catalog.check(q, t));
+    if (op === 'dig' || op === 'cash' || op === 'tick' || op === 'ready') {
+      r = await Live.act(st, seat, { type: op, text: body.text, round: Number(body.round) }, now, (q: string, t: string) => catalog.check(q, t));
     } else Live.tick(st, now);
     if (st.v !== v0 || st.phase !== phase0 || st.round !== round0) changed = true;
     if (changed) {

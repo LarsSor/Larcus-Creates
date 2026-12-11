@@ -11,12 +11,14 @@
 // your tunnel), then cashes out what they've banked. Both players may give the
 // same answer. Out of time with ore still in the tunnel: it's buried. The round
 // ends when both are done, or the clock runs out; after the reveal, the next
-// round starts for both at once.
+// round starts for both at once: as soon as both games say their reveal is
+// over (op "ready"), or after BREAK_MS at the most.
 
 export const ROUND_MS = 30000;   // the clock (js/theme.js round.seconds)
 export const GRACE_MS = 1500;    // a little slack for the trip to the server
 export const FIRST_MS = 4500;    // matchmaking to the first prompt: the 3-2-1 countdown
-export const BREAK_MS = 9000;    // the reveal and the ride down, before the next prompt
+export const BREAK_MS = 9000;    // the longest break between rounds (if a game never says it's ready)
+export const READY_MS = 800;     // both games are ready: the next prompt this long after
 export const POINTS = [10, 30, 50, 75, 100];
 
 function shuffle(a, rnd) {
@@ -58,6 +60,7 @@ export function view(st, me, now) {
   return {
     v: st.v, now, mode: st.mode, rules: st.rules, phase: st.phase, round: st.round, count: st.prompts.length,
     prompt: now >= st.startAt - 3500 || st.phase !== 'round' ? st.prompts[st.round] : null,   // a moment early, to load its answers
+    next: st.phase === 'break' && st.ready && st.ready.every(Boolean) ? st.prompts[st.round + 1] : null,   // both ready: it's coming
     startAt: st.startAt, endAt: st.endAt, nextAt: st.nextAt, scores: st.scores, winner: st.winner,
     seats: st.seats.map((s, i) => ({
       dig: s.dig.map(a => (hide && i !== me ? { tier: a.tier } : a)),
@@ -93,16 +96,25 @@ function reveal(st, now) {
   if (st.round + 1 >= st.prompts.length) {
     st.phase = 'over';
     st.winner = st.scores[0] === st.scores[1] ? -1 : st.scores[0] > st.scores[1] ? 0 : 1;
-  } else { st.phase = 'break'; st.nextAt = now + BREAK_MS; }
+  } else { st.phase = 'break'; st.nextAt = now + BREAK_MS; st.ready = [false, false]; }
 }
 
-// A player acts. action: {type: 'dig', text} | {type: 'cash'} | {type: 'tick'}.
+// A player acts. action: {type: 'dig', text} | {type: 'cash'} | {type: 'tick'}
+// | {type: 'ready', round} (my reveal of that round is over: start the next one when both are).
 // judge(q, text) -> {tier, name} or {tier: -1, near} (the shared answer checker).
 // Returns { st, reply } with reply.ok false if nothing changed.
 export async function act(st, me, action, now, judge) {
   tick(st, now);
   const s = st.seats[me];
   if (action.type === 'tick') return { st, reply: { ok: true } };
+  if (action.type === 'ready') {
+    if (st.phase !== 'break' || action.round !== st.round) return { st, reply: { ok: false, why: 'notnow' } };
+    st.ready = st.ready || [false, false];
+    if (st.ready[me]) return { st, reply: { ok: false, why: 'already' } };
+    st.ready[me] = true; st.v++;
+    if (st.ready.every(Boolean)) st.nextAt = Math.min(st.nextAt, now + READY_MS);
+    return { st, reply: { ok: true } };
+  }
   if (st.phase !== 'round' || now < st.startAt - GRACE_MS) return { st, reply: { ok: false, why: 'wait' } };
   if (s.done) return { st, reply: { ok: false, why: 'done' } };
 

@@ -1454,18 +1454,18 @@
   function livePerf(serverMs) {   // a time on the referee's clock, on ours
     return performance.now() + (serverMs - (Date.now() + match.live.offset));
   }
-  function liveCall(op, text) {
+  function liveCall(op, text, round) {
     var L = match && match.live, Cloud = window.MinedCloud; if (!L || !Cloud) return Promise.resolve(null);
     var m = match;
-    return Cloud.referee({ action: 'live', match: L.id, op: op, text: text }).then(function (r) {
+    return Cloud.referee({ action: 'live', match: L.id, op: op, text: text, round: round }).then(function (r) {
       if (r && r.match && match === m) liveSync(r.match);
       return r;
     });
   }
   // Your move: in order, one at a time, then a ping so your rival looks.
-  function liveSend(op, text) {
+  function liveSend(op, text, round) {
     var L = match.live, m = match;
-    L.q = L.q.then(function () { return liveCall(op, text); }).then(function (r) {
+    L.q = L.q.then(function () { return liveCall(op, text, round); }).then(function (r) {
       if (r && r.ok && match === m && L.ch) L.ch.send({ type: 'broadcast', event: 'ping', payload: {} });
     }, function () {});
   }
@@ -1486,6 +1486,7 @@
     L.view = v;
     if (v.prompt) L.prompts[v.round] = v.prompt;
     if (v.prompt) { var pr = livePrompt(v.round); if (pr) loadBank(pr); }
+    if (v.next) { L.prompts[v.round + 1] = v.next; var nx = livePrompt(v.round + 1); if (nx) loadBank(nx); }
     var r = match.round, ri = match.ri - 1;
     if (match.state !== 'playing' || !r || r.reveal || r.liveDone) return;
     if (v.round === ri && v.phase === 'round') {
@@ -1546,12 +1547,19 @@
     var cav = r.answers.some(function (a) { return a && a.caved; });
     setTimeout(function () { if (match && match.id === id && match.round === r) reveal(); }, cav ? 2200 : 900);
   }
-  // After the ride down: the next prompt starts at the referee's time, for both of you.
+  // After the ride down: tell the referee you're ready. The next prompt starts at its
+  // time, for both of you: as soon as your rival's ride is over too.
   function liveNextRound() {
-    var L = match.live, v = L.view, id = match.id;
-    var wait = v && v.phase === 'break' && v.nextAt ? Math.max(0, livePerf(v.nextAt) - performance.now()) : 0;
-    if (v && v.phase === 'break' && wait > 3200) setTimeout(function () { if (match && match.id === id) liveFetch(); }, wait - 3000);   // learn the next prompt
-    setTimeout(function () { if (match && match.id === id) startRound(); }, wait);
+    var L = match.live, id = match.id, ri = match.ri - 1, t0 = performance.now();
+    liveSend('ready', null, ri);
+    (function wait() {
+      if (!match || match.id !== id) return;
+      var v = L.view, now = performance.now();
+      var go = !v || v.phase === 'over' || v.round > ri || now - t0 > 12000 ||
+        (v.phase === 'break' && v.nextAt && now >= livePerf(v.nextAt));
+      if (go) return startRound();
+      setTimeout(wait, 50);
+    })();
   }
   // A real rival was found (js/cloud.js): set the match up for live play.
   function liveBegin(found) {
