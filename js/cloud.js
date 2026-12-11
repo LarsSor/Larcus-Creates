@@ -291,15 +291,15 @@
   }
 
   // ---- Live 1v1: find a real rival (supabase/live.sql) ----
-  // Still being built, so it's off unless this browser has it switched on: open the
-  // game once with ?live=1 (and ?live=0 to switch it off again).
+  // On for every signed-in player. Opening the game once with ?live=0 switches it off
+  // in that browser (always an AI miner), and ?live=1 switches it back on.
   (function () {
     var m = /[?&]live=([01])/.exec(location.search);
     if (!m) return;
-    try { if (m[1] === '1') localStorage.setItem('mined.live', '1'); else localStorage.removeItem('mined.live'); } catch (e) { /* ignore */ }
+    try { if (m[1] === '0') localStorage.setItem('mined.live', '0'); else localStorage.removeItem('mined.live'); } catch (e) { /* ignore */ }
     history.replaceState(null, '', location.pathname + location.hash);
   })();
-  function liveOn() { try { return !!user && localStorage.getItem('mined.live') === '1'; } catch (e) { return false; } }
+  function liveOn() { try { return !!user && localStorage.getItem('mined.live') !== '0'; } catch (e) { return !!user; } }
 
   // Look for someone waiting for the same kind of match, for up to `secs` seconds.
   // Then both games meet on a live channel and wait to see each other. Resolves

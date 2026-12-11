@@ -164,11 +164,14 @@ Real players against each other, in steps:
 2. **Matchmaking** ([supabase/live.sql](supabase/live.sql)). A signed-in player looks for
    someone waiting for the same kind of match near their rating for up to 15 seconds (the
    allowed gap widens as they wait), then gets an AI miner. Paired players meet on a
-   Supabase Realtime channel and start once each sees the other. It's switched off until
-   live rounds work: open the game once with `?live=1` to try it in that browser
-   (`?live=0` to switch it off).
-3. Live rounds run by the server (next). In live play both players may give the same answer.
-4. Results, ratings and payouts from the server, and forfeits when someone drops out.
+   Supabase Realtime channel and start once each sees the other. It's on for every
+   signed-in player; open the game once with `?live=0` to switch it off in that browser
+   (`?live=1` switches it back on).
+3. **Live rounds run by the server** ([live.js](supabase/functions/referee/live.js)). The
+   referee picks the prompts, so both players get the same ones, checks every dig, and
+   ends a round only when both are done or the clock runs out. Both players may give the
+   same answer.
+4. Results, ratings and payouts from the server, and forfeits when someone drops out (next).
 
 ### Run it
 
