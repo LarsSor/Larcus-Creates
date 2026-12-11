@@ -44,6 +44,7 @@
     } else {
       bar.innerHTML = '<span class="acct-name">' + esc(name || 'Miner') + '</span>' +
         '<span class="acct-note ' + status + '">' + (STATUS[status] || '') + '</span>' +
+        '<button class="small" id="acct-friends">Friends<span class="fr-badge hidden"></span></button>' +
         '<button class="small link" id="acct-rename">Change name</button>' +
         '<button class="small link" id="acct-signout">Sign out</button>';
     }
@@ -60,6 +61,7 @@
     if (b.id === 'acct-signin') openModal('signin');
     else if (b.id === 'acct-rename') openModal('name');
     else if (b.id === 'acct-signout') signOut();
+    else if (b.id === 'acct-friends') document.dispatchEvent(new CustomEvent('mined:friends'));
   });
 
   // ---- Pop-up boxes: sign in, pick a name ----
@@ -327,22 +329,59 @@
         if (r.data && r.data.match) meet(r.data); else setTimeout(poll, 1000);
       }, function () { finish(null); });
     }
-    // Both players join the match's channel; it starts once each can see the other.
-    function meet(m) {
-      if (done) return;
+    function meet(m) { if (!done) meetLive(m).then(finish); }
+    poll();
+    return { result: result, cancel: function () { stop = true; } };
+  }
+  // Both players join the match's channel; it starts once each can see the other.
+  // Resolves with the match (now with its channel), or null if the rival never shows.
+  function meetLive(m) {
+    return new Promise(function (ok) {
       var ch = sb.channel('live:' + m.match, { config: { presence: { key: 'seat' + m.seat } } });
       var give = setTimeout(function () {
         sb.removeChannel(ch); sb.rpc('mined_live_cancel', { p_match: m.match });
-        finish(null);
+        ok(null);
       }, 8000);
       ch.on('presence', { event: 'sync' }, function () {
-        if (ch.presenceState()['seat' + (1 - m.seat)]) { clearTimeout(give); m.channel = ch; finish(m); }
+        if (ch.presenceState()['seat' + (1 - m.seat)]) { clearTimeout(give); m.channel = ch; ok(m); }
       });
       ch.subscribe(function (st) { if (st === 'SUBSCRIBED') ch.track({ seat: m.seat }); });
+    });
+  }
+
+  // ---- Friends (supabase/friends.sql). js/friends.js draws the panel. ----
+  // Any of the friends functions: resolves with { data } or { error: 'message' }.
+  function social(fn, args) {
+    if (!sb || !user) return Promise.resolve({ error: 'Sign in to play with friends' });
+    return sb.rpc(fn, args || {}).then(function (r) {
+      return r.error ? { error: r.error.message || 'Something went wrong' } : { data: r.data };
+    }, function () { return { error: 'Can\'t reach the server' }; });
+  }
+  // You challenged a friend: wait (up to a minute) for them to accept. Same shape as
+  // findRival: result resolves with the live match, or null (declined, gone, too slow);
+  // onState(state) hears 'tick' each second (return false to give up), then 'declined' /
+  // 'expired' / 'gone' if it ends without a match. cancel() gives up too.
+  function awaitChallenge(id, onState) {
+    var done = false, stop = false, finish, t0 = Date.now(), u = user;
+    var result = new Promise(function (ok) { finish = function (v) { if (!done) { done = true; ok(v); } }; });
+    function poll() {
+      if (done) return;
+      if (user !== u) return finish(null);
+      if (onState && onState('tick') === false) stop = true;   // the player left: stop waiting
+      if (stop || Date.now() - t0 > 65000) { sb.rpc('mined_challenge_cancel', { p_id: id }); if (onState) onState('expired'); return finish(null); }
+      sb.rpc('mined_challenge_status', { p_id: id }).then(function (r) {
+        var d = r.data || {};
+        if (d.match) return meetLive(d).then(finish);
+        if (d.state && d.state !== 'waiting') { if (onState) onState(d.state); return finish(null); }
+        setTimeout(poll, 1000);
+      }, function () { setTimeout(poll, 2000); });
     }
     poll();
     return { result: result, cancel: function () { stop = true; } };
   }
+  // You accepted a friend's challenge: { match, seat, rival } from mined_challenge_answer.
+  function joinChallenge(m) { return m && m.match ? meetLive(m) : Promise.resolve(null); }
+
   function leaveLive(m) { if (m && m.channel) sb.removeChannel(m.channel); }
   // Ask the referee (the "referee" Edge Function). Resolves with its answer, or null if it couldn't be reached.
   function referee(body) {
@@ -392,5 +431,6 @@
   render();
 
   window.MinedCloud = { user: function () { return user; }, name: function () { return name; },
-    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee };
+    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee,
+    social: social, awaitChallenge: awaitChallenge, joinChallenge: joinChallenge };
 })();

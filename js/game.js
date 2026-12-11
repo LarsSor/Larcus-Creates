@@ -174,7 +174,10 @@
   document.addEventListener('mined:profile', renderRank);   // signed in or out (js/cloud.js)
   renderRank();
   // The Trading Post (js/shop.js) opens from the menu and the results.
-  window.MinedGame = { show: show, leave: function () { match = null; } };
+  window.MinedGame = { show: show, leave: function () { match = null; },
+    // A friendly live match (js/friends.js): { name, mode, id } you sent, or { name, mode, incoming } you accepted.
+    startFriend: function (f) { startMatch({ friend: f }); },
+    busy: function () { return !!match && match.state !== 'results'; } };
 
   /* ================= 4. Prompts and answers ================= */
   /*
@@ -820,16 +823,18 @@
   var camX = 0, camY = 0;
 
   function startMatch(opts) {
-    var ranked = !!(opts && opts.ranked === true);
+    var ranked = !!(opts && opts.ranked === true), friend = opts && opts.friend || null;
     lastRanked = ranked;
-    var parts = ranked ? ['count', '7'] : settings.match.split('-');
-    var local = !ranked && settings.opponent === 'local', daily = !ranked && parts[0] === 'daily';
+    var parts = ranked ? ['count', '7'] : settings.match.split('-'), fm = null;
+    if (friend) { fm = friend.mode.split(':'); parts = ['count', fm[1]]; }   // 'normal:8:mixed:dig'
+    var local = !ranked && !friend && settings.opponent === 'local', daily = !ranked && !friend && parts[0] === 'daily';
     world = makeWorld((Math.random() * 1e9) | 0);
     tiles.clear();
     match = {
       id: Math.random(), local: local,
       count: +parts[1] || 12, ri: 0, round: null, daily: daily,
-      deck: daily ? dailyDeck(today()) : makeDeck(ranked ? 'mixed' : settings.category),
+      deck: daily ? dailyDeck(today()) : makeDeck(ranked ? 'mixed' : fm ? fm[2] : settings.category),
+      friend: friend, rules: fm ? fm[3] : null,
       state: 'countdown',
       startAt: 0, endAt: 0, shake: 0,
       players: [], fx: [], pops: [], shows: [], flash: 0, streaks: [], banner: null, t: 0
@@ -842,6 +847,7 @@
       match.bot = ratedBot(opp.rating);
       n2 = opp.name;
       if (ranked) match.ranked = { opp: opp, done: false };
+      if (friend) { opp.name = n2 = friend.name; }
     }
     // Signed in? The server starts the match (js/cloud.js): it hands out the ticket that pays
     // your ores at the end, and picks your rival's rating. It answers well before the rival shows up.
@@ -961,7 +967,65 @@
         }, 1300);
       };
       var Cloud = window.MinedCloud;
-      if (Cloud && Cloud.liveOn() && !match.daily) {
+      // A real player is on: the referee sets the match up, and the countdown ends as the first
+      // prompt appears. If the referee can't be reached, fallback() decides what happens instead.
+      var goLive = function (live, fallback) {
+        liveBegin(live).then(function (resp) {
+          if (!match || match.id !== id) return;
+          var v = resp && resp.match;
+          if (!v) {
+            var u = match.live.undo, p1 = match.players[1];
+            liveLeave(); match.live = null;
+            match.deck = u.deck; match.opp = u.opp; if (match.ranked) match.ranked.opp = u.opp;
+            p1.remote = false; p1.name = u.name; p1.look = u.look;
+            return fallback();
+          }
+          var o2 = match.opp;
+          mm.innerHTML = '<div class="mm-title">' + (match.friend ? 'Let\'s go!' : 'Rival found!') + '</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
+            '<div class="mm-sub">' + (match.friend ? 'Friendly match' : 'A real player') + ' · live match</div>';
+          Chip.good();
+          match.count = v.count;
+          var go = livePerf(v.startAt) - performance.now() - 3 * 800;
+          if (go > 1200) setTimeout(function () { if (match && match.id === id) liveFetch(); }, go - 1000);   // the first prompt, ready in time
+          setTimeout(function () {
+            if (!match || match.id !== id) return;
+            mm.classList.add('hidden'); num.style.display = '';
+            step();
+          }, Math.max(1200, go));
+        });
+      };
+      if (match.friend) {
+        // A friendly match: wait for your friend (you challenged them), or join them (you accepted).
+        var F = match.friend, fname = esc(F.name);
+        var giveUp = function (why) {
+          if (!match || match.id !== id) return;
+          mm.innerHTML = '<div class="mm-title">' + why + '</div><div class="mm-sub">Back to the menu...</div>';
+          Chip.bad();
+          setTimeout(function () { if (match && match.id === id) { ov.classList.add('hidden'); toMenu(); } }, 2200);
+        };
+        var why = { declined: fname + ' said no this time', expired: fname + ' didn\'t answer' };
+        var ended = null, wait;
+        if (F.incoming) {
+          mm.innerHTML = '<div class="mm-title">Joining ' + fname + '<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><div class="mm-sub">Friendly match</div>';
+          wait = Cloud.joinChallenge(F.incoming);
+        } else {
+          mm.innerHTML = '<div class="mm-title">Waiting for ' + fname + '<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>' +
+            '<div class="mm-sub">Friendly match · they have a minute to accept ' +
+            '<button class="small link mm-skip" type="button">Cancel</button></div>';
+          var w = Cloud.awaitChallenge(F.id, function (st) {
+            if (st === 'tick') return !!(match && match.id === id);
+            ended = st;
+          });
+          mm.onclick = function (e) { if (e.target.closest('.mm-skip')) { Chip.blip(); w.cancel(); ended = 'cancelled'; } };
+          wait = w.result;
+        }
+        wait.then(function (live) {
+          mm.onclick = null;
+          if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
+          if (!live) return ended === 'cancelled' ? giveUp('Challenge cancelled') : giveUp(why[ended] || 'Couldn\'t start the match');
+          goLive(live, function () { giveUp('Couldn\'t reach the referee'); });
+        });
+      } else if (Cloud && Cloud.liveOn() && !match.daily) {
         // Live 1v1 (js/cloud.js): look for a real player for up to 15 seconds, then an AI miner.
         var key = match.ranked ? 'ranked' : ['normal', match.count, settings.category, settings.rules].join(':');
         var sub = mm.querySelector('.mm-sub');
@@ -975,30 +1039,7 @@
           mm.onclick = null;
           if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
           if (!live) return found();
-          // A real player! The referee sets the match up; the countdown ends as the first prompt appears.
-          liveBegin(live).then(function (resp) {
-            if (!match || match.id !== id) return;
-            var v = resp && resp.match;
-            if (!v) {   // couldn't reach the referee: an AI miner after all
-              var u = match.live.undo, p1 = match.players[1];
-              liveLeave(); match.live = null;
-              match.deck = u.deck; match.opp = u.opp; if (match.ranked) match.ranked.opp = u.opp;
-              p1.remote = false; p1.name = u.name; p1.look = u.look;
-              return found();
-            }
-            var o2 = match.opp;
-            mm.innerHTML = '<div class="mm-title">Rival found!</div><div class="mm-vs">' + esc(o2.name) + ' ' + R.badge(o2.rating) + '</div>' +
-              '<div class="mm-sub">A real player · live match</div>';
-            Chip.good();
-            match.count = v.count;
-            var go = livePerf(v.startAt) - performance.now() - 3 * 800;
-            if (go > 1200) setTimeout(function () { if (match && match.id === id) liveFetch(); }, go - 1000);   // the first prompt, ready in time
-            setTimeout(function () {
-              if (!match || match.id !== id) return;
-              mm.classList.add('hidden'); num.style.display = '';
-              step();
-            }, Math.max(1200, go));
-          });
+          goLive(live, found);   // couldn't reach the referee: an AI miner after all
         });
       } else setTimeout(found, 900 + Math.random() * 1700);
     } else { if (mm) mm.classList.add('hidden'); num.style.display = ''; setTimeout(step, 0); }
@@ -1151,7 +1192,8 @@
     var dist = (D.leaving ? p.mx : Math.max(p.mx, SHW + tn.goal - 4)) - SHW + 3;
     return Math.max(0, dist) / (tn.str * T.dig.carryPace) + Math.max(0, D.busyUntil - now) / 1000;
   }
-  function classic() { return settings.rules === 'classic' && !(match && match.ranked); }   // ranked is always Dig deeper
+  // Ranked is always Dig deeper; a friendly match uses the challenger's rules.
+  function classic() { return (match && match.rules || settings.rules) === 'classic' && !(match && match.ranked); }
 
   // The miner hops out of the cage and faces the wall, pickaxe ready.
   function startDigging(p) {
@@ -1421,7 +1463,7 @@
         if (!live()) return;
         if (res.tier >= 0) {   // every vein in the tunnel counts
           var pts = haul(r.dig[p.i]) || T.rarity[res.tier].points, lg = p.log[p.log.length - 1];
-          p.score += pts; if (lg && lg.q === r.pr.q) lg.pts = pts;
+          p.score += pts; res.pts = pts; if (lg && lg.q === r.pr.q) lg.pts = pts;
         }
         flashCard(p, res.tier >= 0);
         showRarity(p, res);
@@ -1588,7 +1630,7 @@
   function showRarity(p, res) {
     var tier = res.tier, R = tier >= 0 ? T.rarity[tier] : null, col = R ? R.color : '#ff8a8a';
     match.shows.push({ p: p, tier: tier, t: 0, name: R ? R.name + '!' : res.caved === 'minedout' ? 'Mined out!' : res.caved ? 'Cave-in!' : (res.empty ? 'Too slow' : 'Not in the mine'),
-      pts: R ? '+' + R.points : '+0', word: R ? show2(res) : '', color: col });
+      pts: R ? '+' + (res.pts || R.points) : '+0', word: R ? show2(res) : '', color: col });
     var n = R ? 10 + tier * 16 : 6;
     burst(SHAFT_X[p.i], cageY(p) - 9, col, n, 30 + Math.max(0, tier) * 14);
     if (tier >= 3) burst(SHAFT_X[p.i], cageY(p) - 9, '#ffffff', 8 + tier * 6, 70);

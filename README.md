@@ -149,7 +149,7 @@ Stage 2 part B, the game still reports which answers you gave. Part B moves the
 re-checking of every answer onto the server too.
 
 Setting up a new Supabase project: run `supabase/setup.sql`, then `supabase/shop_items.sql`,
-then `supabase/referee.sql`, then `supabase/live.sql` (SQL Editor → New query → Run). After changing items or prices in
+then `supabase/referee.sql`, then `supabase/live.sql`, then `supabase/friends.sql` (SQL Editor → New query → Run). After changing items or prices in
 `js/cosmetics.js`, run `node tools/make_shop_sql.js` and paste `supabase/shop_items.sql` in again.
 The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
 keys and the database password never go in this repo. If Supabase can't be reached, the
@@ -174,6 +174,16 @@ Real players against each other, in steps:
    ends a round only when both are done or the clock runs out. Both players may give the
    same answer.
 4. Results, ratings and payouts from the server, and forfeits when someone drops out (next).
+
+### Friends
+
+Signed-in players have a **Friends** button next to their name ([js/friends.js](js/friends.js),
+[supabase/friends.sql](supabase/friends.sql)). Find a miner by name and send a request; once
+they accept you're friends. The list shows who's online (the game checks in every few
+seconds while it's open). **Challenge** a friend to a live match with your menu settings
+(match length, topic, rules): they get a pop-up and have a minute to accept, then the
+referee runs the match like any live 1v1. Friendly matches are never ranked. The game only
+ever sees miner names, never account ids.
 
 ### Run it
 
@@ -202,6 +212,8 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `supabase/setup.sql` | Creates the players table and its security rules in Supabase (run once). |
 | `supabase/shop_items.sql` | The Trading Post price list for the server, made by `tools/make_shop_sql.js`. Don't edit by hand. |
 | `supabase/live.sql` | Live 1v1 matchmaking: the waiting list and the pairing rules. |
+| `supabase/friends.sql` | Friends, who's online, and friendly challenges. |
+| `js/friends.js` | The Friends panel and the challenge pop-up. |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |
 | `supabase/referee.sql` | The server keeps the books: locks ores, items and rank, and adds the shop, smelter and match-payout functions. |

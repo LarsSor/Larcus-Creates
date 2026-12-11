@@ -396,3 +396,35 @@ button { cursor: pointer; }
 .acct-box .or::before, .acct-box .or::after { content: ''; flex: 1; height: 1px; background: #6b4a2b; }
 .gsi-btn { display: flex; justify-content: center; min-height: 44px; margin: 6px 0 4px; }
 .google-btn.hidden, .gsi-btn.hidden { display: none; }
+
+/* Friends (js/friends.js) */
+.fr-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 4px; background: #e0473a; color: #fff; font-size: 14px; line-height: 18px; }
+.fr-badge.hidden { display: none; }
+.fr-box { width: min(480px, 94vw); max-height: 86vh; overflow-y: auto; text-align: left; }
+.fr-box h3 { text-align: center; }
+.fr-find .field { width: 100%; box-sizing: border-box; }
+.fr-sec { margin: 14px 0 4px; color: #ffd23f; font-size: 16px; }
+.fr-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.fr-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: rgba(255,255,255,.04); }
+.fr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-btns { display: flex; gap: 4px; align-items: center; }
+.fr-btns .small { margin: 0; }
+.fr-btns .dim { opacity: .55; }
+.fr-x { font-size: 18px; text-decoration: none !important; }
+.fr-tag { font-size: 14px; opacity: .7; }
+.fr-dot { width: 10px; height: 10px; background: #555; flex: none; }
+.fr-dot.on { background: #5fd35f; box-shadow: 0 0 6px #5fd35f; }
+.fr-empty, .fr-foot { font-size: 14px; opacity: .7; padding: 4px 2px; }
+.fr-foot { margin-top: 12px; }
+.fr-note { margin-top: 8px; font-size: 15px; color: #9be89b; }
+.fr-note .bad { color: #ff8a8a; }
+.fr-close { display: block; margin: 12px auto 0; }
+.challenge-pop { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 12px 18px; text-align: center;
+  background: #1a120c; box-shadow: 0 0 0 4px #ffd23f, 0 0 0 8px #120c08, 0 8px 24px rgba(0,0,0,.6); animation: cp-in .25s ease-out; }
+.challenge-pop.hidden { display: none; }
+.cp-title { font-size: 20px; }
+.cp-title b { color: #ffd23f; }
+.cp-sub { font-size: 14px; opacity: .75; margin: 4px 0 8px; }
+.cp-btns { display: flex; gap: 8px; justify-content: center; }
+.cp-btns .small { margin: 0; }
+@keyframes cp-in { from { transform: translate(-50%, -20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }

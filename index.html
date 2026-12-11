@@ -167,6 +167,9 @@
 
     <!-- Sign in / pick a name (js/cloud.js) -->
     <div id="acct-modal" class="acct-modal hidden"><div class="acct-box"><div class="acct-body"></div></div></div>
+    <!-- Friends and challenges (js/friends.js) -->
+    <div id="friends-modal" class="acct-modal hidden"><div class="acct-box fr-box"><div class="fr-body"></div></div></div>
+    <div id="challenge-pop" class="challenge-pop hidden" role="alert"></div>
 
   </div>
 
@@ -195,5 +198,6 @@
   <!-- Accounts and cloud saves. If this can't load (offline), you just play as a guest. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/cloud.js"></script>
+  <script src="js/friends.js"></script>
 </body>
 </html>
