@@ -147,11 +147,28 @@ Stage 2 part B, the game still reports which answers you gave. Part B moves the
 re-checking of every answer onto the server too.
 
 Setting up a new Supabase project: run `supabase/setup.sql`, then `supabase/shop_items.sql`,
-then `supabase/referee.sql` (SQL Editor → New query → Run). After changing items or prices in
+then `supabase/referee.sql`, then `supabase/live.sql` (SQL Editor → New query → Run). After changing items or prices in
 `js/cosmetics.js`, run `node tools/make_shop_sql.js` and paste `supabase/shop_items.sql` in again.
 The public (publishable) key in `js/cloud.js` is meant to be in website code; the secret
 keys and the database password never go in this repo. If Supabase can't be reached, the
 game still works as a guest. What we store is explained in [privacy.html](privacy.html).
+
+### Live 1v1 (being built)
+
+Real players against each other, in steps:
+
+1. **One answer checker.** [js/judge.js](js/judge.js) is used by the game and by the
+   referee, a Supabase Edge Function ([supabase/functions/referee](supabase/functions/referee/index.ts))
+   that reads the checker, prompts and answer banks from the website. Deploy it with
+   `npx.cmd supabase functions deploy referee --remote=hvqaqavqedzlbpyzdenb --no-verify-jwt --use-api`.
+2. **Matchmaking** ([supabase/live.sql](supabase/live.sql)). A signed-in player looks for
+   someone waiting for the same kind of match near their rating for up to 15 seconds (the
+   allowed gap widens as they wait), then gets an AI miner. Paired players meet on a
+   Supabase Realtime channel and start once each sees the other. It's switched off until
+   live rounds work: open the game once with `?live=1` to try it in that browser
+   (`?live=0` to switch it off).
+3. Live rounds run by the server (next). In live play both players may give the same answer.
+4. Results, ratings and payouts from the server, and forfeits when someone drops out.
 
 ### Run it
 
@@ -177,6 +194,9 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/cloud.js` | Accounts and cloud saves: email sign-in, the miner name, syncing your progress with Supabase. |
 | `supabase/setup.sql` | Creates the players table and its security rules in Supabase (run once). |
 | `supabase/shop_items.sql` | The Trading Post price list for the server, made by `tools/make_shop_sql.js`. Don't edit by hand. |
+| `supabase/live.sql` | Live 1v1 matchmaking: the waiting list and the pairing rules. |
+| `js/judge.js` | The answer checker, shared by the game and the server's referee. |
+| `supabase/functions/referee/` | The referee Edge Function (live 1v1). |
 | `supabase/referee.sql` | The server keeps the books: locks ores, items and rank, and adds the shop, smelter and match-payout functions. |
 | `tools/make_shop_sql.js` | Writes `supabase/shop_items.sql` from `js/cosmetics.js`. Run `node tools/make_shop_sql.js` after changing prices. |
 | `privacy.html` | What we store about signed-in players, and why. |

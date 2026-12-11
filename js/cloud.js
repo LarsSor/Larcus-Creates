@@ -290,6 +290,61 @@
     });
   }
 
+  // ---- Live 1v1: find a real rival (supabase/live.sql) ----
+  // Still being built, so it's off unless this browser has it switched on: open the
+  // game once with ?live=1 (and ?live=0 to switch it off again).
+  (function () {
+    var m = /[?&]live=([01])/.exec(location.search);
+    if (!m) return;
+    try { if (m[1] === '1') localStorage.setItem('mined.live', '1'); else localStorage.removeItem('mined.live'); } catch (e) { /* ignore */ }
+    history.replaceState(null, '', location.pathname + location.hash);
+  })();
+  function liveOn() { try { return !!user && localStorage.getItem('mined.live') === '1'; } catch (e) { return false; } }
+
+  // Look for someone waiting for the same kind of match, for up to `secs` seconds.
+  // Then both games meet on a live channel and wait to see each other. Resolves
+  // with { match, seat, rival: {name, rating}, channel }, or null: play an AI miner.
+  // onTick(secondsLeft) shows the countdown (return false if the player has left); cancel() stops early.
+  function findRival(mode, secs, onTick) {
+    var done = false, stop = false, gone = false, finish, t0 = Date.now(), u = user;
+    var result = new Promise(function (ok) { finish = function (v) { if (!done) { done = true; ok(v); } }; });
+    function poll() {
+      if (done) return;
+      if (user !== u) return finish(null);
+      var left = secs - (Date.now() - t0) / 1000;
+      if (onTick && onTick(Math.max(0, Math.ceil(left))) === false) gone = stop = true;
+      if (stop || left <= 0) {
+        // Time's up: leave the list (unless someone paired with us at the last moment).
+        sb.rpc('mined_queue_leave').then(function (r) {
+          var m = r.data && r.data.match ? r.data : null;
+          if (m && gone) sb.rpc('mined_live_cancel', { p_match: m.match });
+          if (m && !gone) meet(m); else finish(null);
+        }, function () { finish(null); });
+        return;
+      }
+      sb.rpc('mined_queue', { p_mode: mode }).then(function (r) {
+        if (r.error) { if (window.console) console.warn('MINED matchmaking:', r.error.message); return finish(null); }
+        if (r.data && r.data.match) meet(r.data); else setTimeout(poll, 1000);
+      }, function () { finish(null); });
+    }
+    // Both players join the match's channel; it starts once each can see the other.
+    function meet(m) {
+      if (done) return;
+      var ch = sb.channel('live:' + m.match, { config: { presence: { key: 'seat' + m.seat } } });
+      var give = setTimeout(function () {
+        sb.removeChannel(ch); sb.rpc('mined_live_cancel', { p_match: m.match });
+        finish(null);
+      }, 8000);
+      ch.on('presence', { event: 'sync' }, function () {
+        if (ch.presenceState()['seat' + (1 - m.seat)]) { clearTimeout(give); m.channel = ch; finish(m); }
+      });
+      ch.subscribe(function (st) { if (st === 'SUBSCRIBED') ch.track({ seat: m.seat }); });
+    }
+    poll();
+    return { result: result, cancel: function () { stop = true; } };
+  }
+  function leaveLive(m) { if (m && m.channel) sb.removeChannel(m.channel); }
+
   function link(u) {
     if (user && user.id === u.id) return;
     user = u; status = 'saving'; render();
@@ -329,5 +384,5 @@
   render();
 
   window.MinedCloud = { user: function () { return user; }, name: function () { return name; },
-    startMatch: startMatch, finishMatch: finishMatch };
+    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive };
 })();

@@ -361,6 +361,7 @@ button { cursor: pointer; }
 .mm .mm-title { font-size: 26px; color: #f4ead8; }
 .mm .mm-sub { margin-top: 8px; font-size: 15px; opacity: .8; }
 .mm .mm-vs { margin-top: 10px; font-size: 22px; }
+.mm .mm-skip { display: block; margin: 10px auto 0; font-size: 14px; }
 .mm .dots i { display: inline-block; animation: mmdot 1s infinite; }
 .mm .dots i:nth-child(2) { animation-delay: .2s; } .mm .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes mmdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }

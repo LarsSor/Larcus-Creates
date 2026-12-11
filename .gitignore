@@ -2,3 +2,6 @@
 # Raw Wikidata downloads from tools/build_banks.py (rebuildable)
 tools/cache/
 __pycache__/
+
+# Supabase command-line tool working files
+supabase/.temp/

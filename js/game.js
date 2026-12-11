@@ -948,7 +948,7 @@
       if (nm) nm.textContent = 'Searching...';
       mm.innerHTML = '<div class="mm-title">Finding a rival<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><div class="mm-sub">' +
         (match.ranked ? 'Ranked · ' + (R.placing() ? 'placement' : R.rankOf(R.state().rating).name) : 'Online 1v1') + '</div>';
-      setTimeout(function () {
+      var found = function () {
         if (!match || match.id !== id) return;
         if (nm) nm.textContent = o.name;
         mm.innerHTML = '<div class="mm-title">Rival found!</div><div class="mm-vs">' + esc(o.name) + ' ' + R.badge(o.rating) + '</div>';
@@ -958,7 +958,30 @@
           mm.classList.add('hidden'); num.style.display = '';
           step();
         }, 1300);
-      }, 900 + Math.random() * 1700);
+      };
+      var Cloud = window.MinedCloud;
+      if (Cloud && Cloud.liveOn() && !match.daily) {
+        // Live 1v1 (js/cloud.js): look for a real player for up to 15 seconds, then an AI miner.
+        var key = match.ranked ? 'ranked' : ['normal', match.count, settings.category, settings.rules].join(':');
+        var sub = mm.querySelector('.mm-sub');
+        var search = Cloud.findRival(key, 15, function (left) {
+          if (!match || match.id !== id) return false;   // left the match: stop looking
+          if (sub) sub.innerHTML = (match.ranked ? 'Ranked · ' : 'Online 1v1 · ') + 'looking for a real player · ' + left + 's ' +
+            '<button class="small link mm-skip" type="button">Play an AI miner now</button>';
+        });
+        mm.onclick = function (e) { if (e.target.closest('.mm-skip')) { Chip.blip(); search.cancel(); } };
+        search.result.then(function (live) {
+          mm.onclick = null;
+          if (!match || match.id !== id) { if (live) Cloud.leaveLive(live); return; }
+          if (!live) return found();
+          // Found a real player! Live rounds come in the next update, so for now this
+          // match is still played against an AI miner.
+          mm.innerHTML = '<div class="mm-title">Found a real player!</div><div class="mm-vs">' + esc(live.rival.name) + ' ' + R.badge(live.rival.rating) + '</div>' +
+            '<div class="mm-sub">Live rounds are coming in the next update, so this one is against an AI miner.</div>';
+          Chip.good();
+          setTimeout(function () { Cloud.leaveLive(live); found(); }, 2600);
+        });
+      } else setTimeout(found, 900 + Math.random() * 1700);
     } else { if (mm) mm.classList.add('hidden'); num.style.display = ''; setTimeout(step, 0); }
     function step() {
       if (!match || match.id !== id) { ov.classList.add('hidden'); return; }
