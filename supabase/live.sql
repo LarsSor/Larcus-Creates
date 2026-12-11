@@ -39,6 +39,8 @@ alter table public.queue enable row level security;          -- no policies: onl
 alter table public.live_matches enable row level security;
 revoke all on table public.queue from anon, authenticated;
 revoke all on table public.live_matches from anon, authenticated;
+-- The referee (with the server's key) reads and saves matches. Newer projects don't grant this by themselves.
+grant select, insert, update, delete on table public.live_matches to service_role;
 
 -- What a player needs to know about their match: its id, their seat, and their rival.
 create or replace function public.mined_live_info(p_match uuid, p_uid uuid) returns jsonb

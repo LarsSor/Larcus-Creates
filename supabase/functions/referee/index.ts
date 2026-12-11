@@ -19,13 +19,35 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 // The public key (also in js/cloud.js), for asking Supabase Auth who a player is.
 const PUBLIC_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? 'sb_publishable_gX572LIxtxmxJiJic5C1kw_kdSAyyv3';
 // The server's own key, for the live_matches table (players can't touch it). Supabase provides it; never in code.
-function secretKey(): string | null {
+// It may offer a new-style secret key, an old-style service_role key, or both (and the old style can be
+// switched off), so try each and keep the first the database accepts.
+function secretKeys(): string[] {
+  const keys: string[] = [];
+  try { const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'); if (all.default) keys.push(all.default); for (const k of Object.values(all)) keys.push(String(k)); }
+  catch { /* none */ }
   const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (legacy) return legacy;
-  try { const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'); return all.default ?? Object.values(all)[0] ?? null; }
-  catch { return null; }
+  if (legacy) keys.push(legacy);
+  return [...new Set(keys.filter(Boolean))];
 }
-const SECRET = secretKey();
+const KEYS = secretKeys();
+const SECRET = KEYS.length > 0;
+let goodKey: string | null = null, keyNote = '';
+function keyHeaders(k: string): Record<string, string> {
+  const h: Record<string, string> = { apikey: k };
+  if (!k.startsWith('sb_secret_')) h.authorization = 'Bearer ' + k;
+  return h;
+}
+async function serverKey(): Promise<string> {
+  if (goodKey) return goodKey;
+  const notes: string[] = [];
+  for (const k of KEYS) {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/live_matches?select=id&limit=1', { headers: keyHeaders(k) });
+    notes.push((k.startsWith('sb_secret_') ? 'new' : 'old') + ' ' + r.status);
+    if (r.ok) { goodKey = k; keyNote = notes.join(', ') + ' (using it)'; return k; }
+  }
+  keyNote = notes.join(', ') || 'no keys';
+  throw new Error('No server key works: ' + keyNote);
+}
 const catalog = makeCatalog(SITE);
 
 const ORIGINS = ['https://minedgame.ca', 'https://www.minedgame.ca', 'http://127.0.0.1:8080', 'http://localhost:8080'];
@@ -54,8 +76,7 @@ async function player(req: Request): Promise<{ id: string } | null> {
 
 // The live_matches table, with the server's key.
 async function db(path: string, init: RequestInit = {}) {
-  const h: Record<string, string> = { apikey: SECRET!, 'content-type': 'application/json', prefer: 'return=representation' };
-  if (!SECRET!.startsWith('sb_secret_')) h.authorization = 'Bearer ' + SECRET;
+  const h: Record<string, string> = { ...keyHeaders(await serverKey()), 'content-type': 'application/json', prefer: 'return=representation' };
   const r = await fetch(SUPABASE_URL + '/rest/v1/' + path, { ...init, headers: { ...h, ...(init.headers ?? {}) } });
   if (!r.ok) throw new Error('db ' + r.status + ' ' + (await r.text()).slice(0, 200));
   return r.json();
@@ -102,7 +123,10 @@ Deno.serve(async (req) => {
   try {
     if (body.action === 'ping') {
       await catalog.load();
-      return reply(req, { ok: true, prompts: catalog.prompts.length, live: !!SECRET });
+      let db = 'ok';
+      try { await serverKey(); } catch { db = 'refused'; }
+      // Which kinds of server key were tried and what the database said (status codes only, never a key).
+      return reply(req, { ok: true, prompts: catalog.prompts.length, live: SECRET, db, keys: keyNote });
     }
     const me = await player(req);
     if (!me) return reply(req, { error: 'Sign in first' }, 401);
