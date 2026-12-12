@@ -1035,6 +1035,20 @@
             return fallback();
           }
           var o2 = match.opp;
+          // Back after a reload (or a closed tab): the referee kept your run where it stood.
+          if ((match.daily || match.cup) && (v.history.length || (v.seats[0] && v.seats[0].dig.length)) && v.phase !== 'over') {
+            match.count = v.count;
+            liveSkip(v);
+            mm.innerHTML = '<div class="mm-title">Welcome back!</div><div class="mm-sub">Your run carries on from prompt ' +
+              Math.min(v.count, v.history.length + 1) + ' of ' + v.count + ' · ' + v.scores[0] + ' pts so far. The clock kept running.</div>';
+            Chip.good();
+            return setTimeout(function () {
+              if (!match || match.id !== id) return;
+              ov.classList.add('hidden'); mm.classList.add('hidden');
+              match.state = 'playing';
+              liveResume();
+            }, 1800);
+          }
           if (match.daily || match.cup) mm.innerHTML = live.ghostless
             ? '<div class="mm-title">First down the shaft!</div><div class="mm-sub">Nobody has finished ' + (match.cup ? 'this tournament' : 'today\'s run') + ' yet. Set the pace!</div>'
             : '<div class="mm-title">Race the leader</div><div class="mm-vs">' + esc(o2.name) + '</div><div class="mm-sub">' + (match.cup ? 'The best run so far' : 'Today\'s best run') + ' digs beside yours</div>';
@@ -1065,7 +1079,7 @@
           '<div class="mm-sub">' + (C.mine ? 'Your tournament' : esc(C.host) + '\'s tournament') + ' · one run each, best score wins</div>';
         (Cloud && Cloud.liveOn() ? Cloud.referee({ action: 'cup', cup: C.id, op: 'start' }) : Promise.resolve(null)).then(function (r) {
           if (!match || match.id !== id) return;
-          if (r && r.error === 'played') return cupMsg(r.ended ? 'Your run was left part-way' : 'You\'ve had your run', r.ended ? 'One run each, so it counts as it stood: ' + r.score + ' pts' : 'One run each. Here are the standings');
+          if (r && r.error === 'played') return cupMsg('You\'ve had your run', 'One run each. Here are the standings');
           if (r && r.error === 'closed') return cupMsg('This tournament is over', 'Here are the final standings');
           if (!r || !r.match) return cupMsg('Couldn\'t reach the referee', 'Try again in a moment');
           var g = r.match.ghost;
@@ -1114,9 +1128,7 @@
         Cloud.referee({ action: 'daily', op: 'start' }).then(function (r) {
           if (!match || match.id !== id) return;
           if (r && r.error === 'played') {
-            mm.innerHTML = r.ended
-              ? '<div class="mm-title">Your run was left part-way</div><div class="mm-sub">One run a day, so it counts as it stood: ' + r.score + ' pts</div>'
-              : '<div class="mm-title">You\'ve dug today\'s mineshaft</div><div class="mm-sub">A new one opens at midnight Eastern time</div>';
+            mm.innerHTML = '<div class="mm-title">You\'ve dug today\'s mineshaft</div><div class="mm-sub">A new one opens at midnight Eastern time</div>';
             Chip.bad();
             return setTimeout(function () {
               if (!match || match.id !== id) return;
@@ -1792,6 +1804,45 @@
         (v.phase === 'break' && v.nextAt && now >= livePerf(v.nextAt));
       if (go) return startRound();
       setTimeout(wait, 50);
+    })();
+  }
+  // A Daily or tournament run picked up part-way: score the prompts already over (the
+  // referee's results, as reveal() would have), and move the cages down to match.
+  function liveSkip(v) {
+    var X = T.dig;
+    v.history.forEach(function (h, i) {
+      match.players.forEach(function (p) {
+        var res = h.results[p.i] || { tier: -1, empty: true }, digs = h.digs[p.i] || [];
+        p.answered++;
+        if (res.tier >= 0) {
+          var pts = digs.reduce(function (s, a) { return s + T.rarity[a.tier].points; }, 0) || T.rarity[res.tier].points;
+          p.correct++; p.streak++; p.best = Math.max(p.best, p.streak);
+          p.score += pts;
+          p.goal += T.rarity[res.tier].meters + Math.min(p.streak - 1, X.streakCap) * X.streakBonus + ((res.at || 1e9) / 1000 <= X.quickSeconds ? X.quickBonus : 0);
+          p.log.push({ q: h.prompt, a: res.name, gen: true, tier: res.tier, digs: digs.length, pts: pts });
+        } else {
+          p.streak = 0;
+          p.log.push({ q: h.prompt, tier: -1, caved: res.caved });
+        }
+      });
+      var st = ui.steps[i], mine = h.results[0];
+      if (st) st.style.background = mine && mine.tier >= 0 ? T.rarity[mine.tier].color : '#5a2a2a';
+    });
+    match.ri = v.history.length;
+  }
+  // ...then carry on: the prompt that's on (with the veins you'd already dug), or the next one.
+  function liveResume() {
+    var v = match.live && match.live.view, id = match.id;
+    if (!v || v.phase === 'break') return liveNextRound();
+    startRound();
+    var mine = (v.seats[0] && v.seats[0].dig || []).slice(), r = match.round;
+    (function next() {
+      if (!match || match.id !== id || match.round !== r || r.reveal || !mine.length) return;
+      var D = r.dig[0], now = performance.now();
+      if (D.busyUntil > now) return setTimeout(next, D.busyUntil - now + 20);
+      var a = mine.shift();
+      digIn(match.players[0], { tier: a.tier, name: a.name, gen: true, typed: a.name });
+      next();
     })();
   }
   // A real rival was found (js/cloud.js): set the match up for live play.

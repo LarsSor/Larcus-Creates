@@ -202,8 +202,11 @@ and a new mineshaft opens at midnight Eastern time. The referee runs it like a l
 Today's leader digs beside you: their finished run plays back in the other shaft, vein by
 vein at the moments they dug them (only how rare until the reveal). Finished runs go on
 today's leaderboard, ranked by score, then veins dug, then who finished first; anyone can
-look, and your friends are marked. Leave a run part-way and it counts as it stood when you
-come back. Guests play today's 7 against an AI miner, off the board.
+look, and your friends are marked. Every dig is kept by the referee as it happens, so a
+reload or a closed tab loses nothing: **Continue my run** picks the run up where it stands.
+Its clock keeps running meanwhile (a prompt that times out while you're away scores
+nothing), so reloading never buys time or a fresh start. Tournament runs work the same way.
+Guests play today's 7 against an AI miner, off the board.
 
 ### Tournaments with friends
 

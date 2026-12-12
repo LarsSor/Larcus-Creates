@@ -49,7 +49,7 @@
     else line = 'Nobody has finished today\'s run yet. Set the pace!';
     var dig = Cloud.user() && !me;
     strip.innerHTML = '<div class="ds-text"><div class="ds-title">⛏ Daily Mineshaft</div><div class="ds-line">' + line + '</div></div>' +
-      '<div class="ds-btns">' + (dig ? '<button class="small ds-dig" data-db="play" type="button">' + (b.playing ? 'Close out my run' : 'Dig today\'s run') + '</button>' : '') +
+      '<div class="ds-btns">' + (dig ? '<button class="small ds-dig" data-db="play" type="button">' + (b.playing ? 'Continue my run' : 'Dig today\'s run') + '</button>' : '') +
       '<button class="small" data-db="open" type="button">Leaderboard</button></div>';
     strip.classList.remove('hidden');
   }
@@ -82,8 +82,8 @@
     html += '</div>';
     if (!Cloud.user()) html += '<p class="db-sub" style="margin-top:12px">Sign in to dig the Daily Mineshaft and get on the board.</p>';
     else if (!b.me) {
-      if (b.playing) html += '<p class="db-sub" style="margin-top:12px">You left today\'s run part-way. It goes on the board as it stood when you come back.</p>';
-      html += '<button class="big db-go" data-db="play">' + (b.playing ? 'Close out my run' : 'Dig today\'s mineshaft') + '</button>';
+      if (b.playing) html += '<p class="db-sub" style="margin-top:12px">Your run is still going: pick it up where you left off. Its clock kept running, so hurry back!</p>';
+      html += '<button class="big db-go" data-db="play">' + (b.playing ? 'Continue my run' : 'Dig today\'s mineshaft') + '</button>';
     }
     html += '<button class="small fr-close" data-db="close">Close</button>';
     box.innerHTML = html;

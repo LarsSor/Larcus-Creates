@@ -11,10 +11,12 @@
 //   The rules are in live.js; the match is kept in the live_matches table (live.sql).
 //   POST {"action":"daily","op":..}           -> today's Daily Mineshaft (signed-in players):
 //        op "start" begins your one run of the day ({"error":"played"} if you've had it),
-//        then "state", "dig", "cash", "tick" and "ready" as in a live match.
+//        then "state", "dig", "cash", "tick" and "ready" as in a live match. Left part-way
+//        (a reload, a closed tab)? "start" picks the run up where it stands: its clock kept
+//        running, so prompts that timed out meanwhile score nothing.
 //   The run is kept in the daily_runs table (daily.sql), with the leaderboard.
 //   POST {"action":"cup","cup":..,"op":..}   -> a hosted tournament you were invited to:
-//        op "start" begins your one run, then as above. Kept in cup_players (cups.sql).
+//        op "start" begins (or picks up) your one run, then as above. Kept in cup_players (cups.sql).
 //
 // Deploy: npx.cmd supabase functions deploy referee --remote=hvqaqavqedzlbpyzdenb --no-verify-jwt --use-api
 // (It checks sign-ins itself, below, so the gateway's older JWT check is off.)
@@ -140,15 +142,6 @@ async function ghostRun(key: string, path: string | null) {
   return g;
 }
 const veinsOf = (st: any) => st.history.reduce((t: number, h: any) => t + (h.results[0].tier >= 0 ? h.digs[0].length : 0), 0);
-// A run left part-way (closed the tab?): one run each, so it counts as it stood.
-// Returns the finished state, or null if a move landed first (try again).
-async function closeOut(path: string, run: any, now: number) {
-  const st = Live.finishNow(run.ref, now);
-  const saved = await db(path + '&ver=eq.' + run.ver, {
-    method: 'PATCH', body: JSON.stringify({ ref: st, ver: run.ver + 1, score: st.scores[0], veins: veinsOf(st), finished_at: new Date(now).toISOString() }),
-  });
-  return saved.length ? st : null;
-}
 // One move in a run that has started: apply it, move the clock on, save.
 // Returns null if a move landed at the same instant (try again on top of it).
 async function stepRun(path: string, run: any, op: string, body: Record<string, unknown>, now: number) {
@@ -158,7 +151,7 @@ async function stepRun(path: string, run: any, op: string, body: Record<string, 
     r = await Live.act(st, 0, { type: op, text: body.text, round: Number(body.round) }, now, (q: string, t: string) => catalog.check(q, t));
   } else Live.tick(st, now);
   // A player who comes back after a while: move the clock on as far as it goes.
-  for (let i = 0; i < 20 && st.phase !== 'over'; i++) { const v1 = st.v; Live.tick(st, now); if (st.v === v1) break; }
+  for (let i = 0; i < 100 && st.phase !== 'over'; i++) { const v1 = st.v; Live.tick(st, now); if (st.v === v1) break; }
   if (st.v !== v0 || st.phase !== phase0 || st.round !== round0) {
     const over = st.phase === 'over';
     const saved = await db(path + '&ver=eq.' + run.ver, {
@@ -178,13 +171,8 @@ async function daily(me: string, body: Record<string, unknown>) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const now = Date.now();
     const run = (await db(path + '&select=day,name,ghost,ghost_name,ref,ver,finished_at'))[0];
-    if (op === 'start') {
-      if (run && isOver(run)) return { status: 200, body: { error: 'played' } };   // 200, so the game can read why
-      if (run) {
-        const st = await closeOut(path, run, now);
-        if (!st) continue;
-        return { status: 200, body: { error: 'played', ended: true, score: st.scores[0] } };
-      }
+    if (op === 'start' && run && isOver(run)) return { status: 200, body: { error: 'played' } };   // 200, so the game can read why
+    if (op === 'start' && !run) {
       await catalog.load();
       const prof = await db('profiles?id=eq.' + me + '&select=name');
       const lead = await db('daily_runs?day=eq.' + day + '&finished_at=not.is.null&player=neq.' + me +
@@ -225,13 +213,8 @@ async function cup(me: string, body: Record<string, unknown>) {
     if (!c) return { status: 200, body: { error: 'gone' } };
     const run = (await db(path + '&select=name,ghost,ghost_name,ref,ver,finished_at'))[0];
     if (!run) return { status: 200, body: { error: 'notin' } };
-    if (op === 'start') {
-      if (isOver(run)) return { status: 200, body: { error: 'played' } };
-      if (run.ref) {
-        const st = await closeOut(path, run, now);
-        if (!st) continue;
-        return { status: 200, body: { error: 'played', ended: true, score: st.scores[0] } };
-      }
+    if (op === 'start' && isOver(run)) return { status: 200, body: { error: 'played' } };
+    if (op === 'start' && !run.ref) {
       if (c.state !== 'open' || Date.parse(c.ends_at) <= now) return { status: 200, body: { error: 'closed' } };
       await catalog.load();
       if (!c.prompts) {   // the first miner in: pick the prompts everyone will dig

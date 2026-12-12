@@ -62,7 +62,7 @@
       line = whose(o) + ': you\'re <b>#' + o.me.rank + '</b> of ' + o.done + (o.members > o.done ? ' · ' + (o.members - o.done) + ' still to dig' : '') + ' · ' + left(o.ends_at);
     } else line = 'Host a tournament for your friends: any-time mineshaft, or a live bracket together.';
     strip.innerHTML = '<div class="ds-text"><div class="ds-title">🏆 Tournaments</div><div class="ds-line">' + line + '</div></div>' +
-      '<div class="ds-btns">' + (c ? '<button class="small ds-dig" data-cup="play" data-id="' + c.id + '" type="button">' + (c.me.state === 'playing' ? 'Close out my run' : 'Dig in') + '</button>' : '') +
+      '<div class="ds-btns">' + (c ? '<button class="small ds-dig" data-cup="play" data-id="' + c.id + '" type="button">' + (c.me.state === 'playing' ? 'Continue my run' : 'Dig in') + '</button>' : '') +
       (last.cups.length ? '<button class="small" data-cup="open" type="button">Tournaments</button>' : '') +
       '<button class="small" data-cup="host" type="button">Host</button>' +
       '<button class="small" data-cup="join" type="button">Join code</button></div>';
@@ -84,12 +84,12 @@
       '<p class="db-sub" style="margin-top:6px">' + last.left + ' of 3 left to host this week</p>';
     if (!last.cups.length) html += '<div class="fr-empty">No tournaments yet. Host one, or ask a friend to invite you!</div>';
     else html += '<div class="fr-list">' + last.cups.map(function (c) {
-      var st = c.me.state === 'done' ? '#' + c.me.rank + ' · ' + c.me.score + ' pts' : !c.open ? 'missed it' : c.me.state === 'playing' ? 'left part-way' : 'not dug yet';
+      var st = c.me.state === 'done' ? '#' + c.me.rank + ' · ' + c.me.score + ' pts' : !c.open ? 'missed it' : c.me.state === 'playing' ? 'still digging' : 'not dug yet';
       var sub = modeText(c.mode) + ' · ' + c.done + ' of ' + c.members + ' dug · ' + (c.open ? left(c.ends_at) : 'over') +
         (c.leader ? ' · leader ' + esc(c.leader.name) + ' ' + c.leader.score : '');
       return '<div class="cup-row' + (c.open ? '' : ' over') + '"><div class="cup-info"><div class="cup-name">' + whose(c) + ' <span class="cup-me">' + st + '</span></div>' +
         '<div class="cup-sub">' + sub + '</div></div><div class="fr-btns">' +
-        (c.open && c.me.state !== 'done' ? '<button class="small ds-dig" data-cup="play" data-id="' + c.id + '" type="button">' + (c.me.state === 'playing' ? 'Close out' : 'Dig') + '</button>' : '') +
+        (c.open && c.me.state !== 'done' ? '<button class="small ds-dig" data-cup="play" data-id="' + c.id + '" type="button">' + (c.me.state === 'playing' ? 'Continue' : 'Dig') + '</button>' : '') +
         '<button class="small" data-cup="board" data-id="' + c.id + '" type="button">Standings</button></div></div>';
     }).join('') + '</div>';
     html += '<button class="small fr-close" data-cup="close">Close</button>';
@@ -152,9 +152,9 @@
       if (!b.open && b.top[0]) html += '<p class="db-sub cup-champ">🏆 Champion: <b>' + esc(b.top[0].name) + '</b> (' + b.top[0].score + ' pts)</p>';
       html += b.top.length ? '<div class="fr-list">' + b.top.map(row).join('') + '</div>' : '<div class="fr-empty">Nobody has finished a run yet.</div>';
       if (b.waiting.length) html += '<div class="fr-sec">' + (b.open ? 'Still to dig' : 'Didn\'t dig') + '</div><div class="fr-list">' + b.waiting.map(function (w) {
-        return '<div class="fr-row"><span class="fr-name">' + esc(w.name) + (w.me ? ' (you)' : '') + '</span><span class="fr-tag">' + (w.playing ? 'part-way' : '') + '</span></div>';
+        return '<div class="fr-row"><span class="fr-name">' + esc(w.name) + (w.me ? ' (you)' : '') + '</span><span class="fr-tag">' + (w.playing ? 'digging' : '') + '</span></div>';
       }).join('') + '</div>';
-      if (b.open && me) html += '<button class="big db-go" data-cup="play" data-id="' + b.id + '" type="button">' + (me.playing ? 'Close out my run' : 'Dig my run') + '</button>';
+      if (b.open && me) html += '<button class="big db-go" data-cup="play" data-id="' + b.id + '" type="button">' + (me.playing ? 'Continue my run' : 'Dig my run') + '</button>';
       if (b.open && b.mine) html += '<button class="small fr-close" data-cup="end" data-id="' + b.id + '" type="button">End it now</button>';
       html += '<button class="small fr-close" data-cup="back">Back</button>';
       box.innerHTML = html;
