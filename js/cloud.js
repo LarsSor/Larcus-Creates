@@ -404,7 +404,7 @@
       if (window.console) console.warn('MINED referee:', refErr);
       var res = r.error.context;   // the referee's own answer, when it gave one
       if (!res || typeof res.json !== 'function') return null;
-      return res.json().then(function (j) { if (j && j.error) refErr = (res.status ? res.status + ' ' : '') + j.error; return null; }, function () { return null; });
+      return res.json().then(function (j) { if (j && j.error) refErr = (res.status ? res.status + ' ' : '') + j.error + (j.detail ? ': ' + j.detail : ''); return null; }, function () { return null; });
     }, function (e) { refErr = (e && e.message) || 'no connection'; return null; });
   }
 

@@ -280,6 +280,7 @@ Deno.serve(async (req) => {
     return reply(req, { error: 'Unknown action' }, 400);
   } catch (e) {
     console.error(e);
-    return reply(req, { error: 'The referee had a problem' }, 500);
+    // What went wrong, briefly (a database or rules error: never a key), so a player can report it.
+    return reply(req, { error: 'The referee had a problem', detail: String((e as Error)?.message ?? e).replace(/sb_[a-z]+_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+/g, '[key]').slice(0, 160) }, 500);
   }
 });

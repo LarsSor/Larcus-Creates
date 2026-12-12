@@ -28,6 +28,8 @@ create index if not exists daily_runs_board on public.daily_runs (day, score des
 alter table public.daily_runs enable row level security;    -- no policies: only the referee and the function below
 revoke all on table public.daily_runs from anon, authenticated;
 grant select, insert, update, delete on table public.daily_runs to service_role;
+-- The referee reads your miner name for the board when your run starts.
+grant select on table public.profiles to service_role;
 
 -- The leaderboard for a day (null = today). Anyone may look; signed in, you also
 -- get your own place and your friends are marked.
