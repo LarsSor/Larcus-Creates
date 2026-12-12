@@ -25,8 +25,9 @@ import * as Live from './live.js';
 
 const SITE = Deno.env.get('MINED_SITE') ?? 'https://minedgame.ca';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-// The public key (also in js/cloud.js), for asking Supabase Auth who a player is.
-const PUBLIC_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? 'sb_publishable_gX572LIxtxmxJiJic5C1kw_kdSAyyv3';
+// Public keys, for asking Supabase Auth who a player is: the game's own (also in js/cloud.js) first,
+// then whatever Supabase provides (its old-style anon key stops working if old keys are switched off).
+const PUBLIC_KEYS = [...new Set(['sb_publishable_gX572LIxtxmxJiJic5C1kw_kdSAyyv3', Deno.env.get('SUPABASE_ANON_KEY') ?? ''].filter(Boolean))];
 // The server's own key, for the live_matches table (players can't touch it). Supabase provides it; never in code.
 // It may offer a new-style secret key, an old-style service_role key, or both (and the old style can be
 // switched off), so try each and keep the first the database accepts.
@@ -74,13 +75,17 @@ function reply(req: Request, body: unknown, status = 200) {
 }
 
 // Who is calling? Asks Supabase Auth about the player's sign-in token.
+let authNote = '';
 async function player(req: Request): Promise<{ id: string } | null> {
   const auth = req.headers.get('authorization') ?? '';
   if (!/^Bearer .+/.test(auth)) return null;
-  const r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { authorization: auth, apikey: PUBLIC_KEY } });
-  if (!r.ok) return null;
-  const u = await r.json();
-  return u && u.id ? { id: u.id } : null;
+  for (const key of PUBLIC_KEYS) {
+    const r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { authorization: auth, apikey: key } });
+    if (r.ok) { const u = await r.json(); return u && u.id ? { id: u.id } : null; }
+    if (r.status !== 401 && r.status !== 403) return null;
+    authNote = key.slice(0, 3) + ' ' + r.status + ' ' + (await r.text()).slice(0, 80);   // a bad key or a bad sign-in: try the next key
+  }
+  return null;
 }
 
 // The live_matches table, with the server's key.
@@ -251,7 +256,7 @@ Deno.serve(async (req) => {
       return reply(req, { ok: true, prompts: catalog.prompts.length, live: SECRET, db, keys: keyNote });
     }
     const me = await player(req);
-    if (!me) return reply(req, { error: 'Sign in first' }, 401);
+    if (!me) { console.warn('sign-in refused:', authNote); return reply(req, { error: 'Sign in first' }, 401); }
     if (body.action === 'check') {
       const q = String(body.q ?? ''), text = String(body.text ?? '').slice(0, 60);
       const r = await catalog.check(q, text);

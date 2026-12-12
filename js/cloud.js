@@ -394,12 +394,18 @@
   }
   function leaveLive(m) { if (m && m.channel) sb.removeChannel(m.channel); }
   // Ask the referee (the "referee" Edge Function). Resolves with its answer, or null if it couldn't be reached.
+  // Why the last call failed (shown when the Daily can't start), or ''.
+  var refErr = '';
   function referee(body) {
-    if (!user) return Promise.resolve(null);
+    if (!user) { refErr = 'not signed in'; return Promise.resolve(null); }
     return sb.functions.invoke('referee', { body: body }).then(function (r) {
-      if (r.error) { if (window.console) console.warn('MINED referee:', r.error.message || r.error); return null; }
-      return r.data;
-    }, function () { return null; });
+      if (!r.error) { refErr = ''; return r.data; }
+      refErr = r.error.message || String(r.error);
+      if (window.console) console.warn('MINED referee:', refErr);
+      var res = r.error.context;   // the referee's own answer, when it gave one
+      if (!res || typeof res.json !== 'function') return null;
+      return res.json().then(function (j) { if (j && j.error) refErr = (res.status ? res.status + ' ' : '') + j.error; return null; }, function () { return null; });
+    }, function (e) { refErr = (e && e.message) || 'no connection'; return null; });
   }
 
   function link(u) {
@@ -441,6 +447,6 @@
   render();
 
   window.MinedCloud = { user: function () { return user; }, name: function () { return name; }, board: board,
-    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee,
+    startMatch: startMatch, finishMatch: finishMatch, liveOn: liveOn, findRival: findRival, leaveLive: leaveLive, referee: referee, refErr: function () { return refErr; },
     social: social, awaitChallenge: awaitChallenge, joinChallenge: joinChallenge };
 })();

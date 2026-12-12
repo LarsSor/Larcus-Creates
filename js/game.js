@@ -1120,7 +1120,7 @@
           if (!live) return ended === 'cancelled' ? giveUp('Challenge cancelled') : giveUp(why[ended] || 'Couldn\'t start the match');
           goLive(live, function () { giveUp('Couldn\'t reach the referee'); });
         });
-      } else if (match.daily && Cloud && Cloud.liveOn()) {
+      } else if (match.daily && Cloud && Cloud.user()) {
         // The Daily Mineshaft: the referee runs your one run of the day, with today's
         // leader digging beside you (their run, played back as a ghost).
         mm.innerHTML = '<div class="mm-title">Entering today\'s mineshaft<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>' +
@@ -1135,9 +1135,18 @@
               ov.classList.add('hidden'); toMenu(); document.dispatchEvent(new CustomEvent('mined:daily'));
             }, 2000);
           }
-          if (!r || !r.match) return found();   // the referee can't be reached: today's 7 against an AI miner
+          // No referee, no run: the Daily Mineshaft is one checked run a day, never an offline stand-in.
+          var noRef = function () {
+            if (!match || match.id !== id) return;
+            var why = Cloud.refErr ? Cloud.refErr() : '';
+            mm.innerHTML = '<div class="mm-title">Couldn\'t reach the referee</div><div class="mm-sub">Your daily run hasn\'t started. Try again in a moment.' +
+              (why ? '<br><small>(' + esc(why) + ')</small>' : '') + '</div>';
+            Chip.bad();
+            setTimeout(function () { if (match && match.id === id) { ov.classList.add('hidden'); toMenu(); } }, 3500);
+          };
+          if (!r || !r.match) return noRef();
           var g = r.match.ghost;
-          goLive({ kind: 'daily', seat: 0, ghostless: !g, rival: { name: g ? g.name : 'Nobody yet', rating: R.state().rating } }, found);
+          goLive({ kind: 'daily', seat: 0, ghostless: !g, rival: { name: g ? g.name : 'Nobody yet', rating: R.state().rating } }, noRef);
         });
       } else if (Cloud && Cloud.liveOn() && !match.daily) {
         // Live 1v1 (js/cloud.js): look for a real player for up to 15 seconds, then an AI miner.
