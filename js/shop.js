@@ -14,6 +14,8 @@
   function $(s) { return document.querySelector(s); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  function stat(event, props) { if (window.MinedStats) MinedStats.track(event, props); }   // js/stats.js
+
   var cat = 'hat', picked = null, cameFrom = 'menu';
   var PW = 50, PH = 42, SC = 7;          // preview size in pixels, and how much it's blown up
   var cv = $('#rig-preview'), g = cv.getContext('2d');
@@ -34,7 +36,7 @@
   }
   $('#smelt').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (Cos.smelt(+b.dataset.tier)) { Chip.coin(); smeltFx = 1; refreshAll(); }
+    if (Cos.smelt(+b.dataset.tier)) { stat('shop_smelt'); Chip.coin(); smeltFx = 1; refreshAll(); }
   });
 
   // ---- Tabs and item cards ----
@@ -122,6 +124,7 @@
   }
   $('#pick-buy').addEventListener('click', function () {
     if (picked && Cos.buy(picked)) {
+      stat('shop_buy', { item: picked.cat + ': ' + picked.name });
       Chip.coin(); Chip.good(); buyFx = 1;
       picked = null; refreshAll();
     } else Chip.bad();
@@ -135,6 +138,7 @@
     Game.leave();
     $('#results').classList.add('hidden');
     Game.show('shop');
+    stat('shop_open', { result: from });
     refreshAll();
   }
   $('#open-shop').addEventListener('click', function () { open('menu'); });

@@ -162,6 +162,7 @@
   }
 
   function open(v) {
+    if (window.MinedStats) MinedStats.track('cups_open');
     view = v || 'list'; note = '';
     modal.classList.remove('hidden');
     if (view === 'list') box.innerHTML = '<h3>Tournaments</h3><p class="db-sub">Loading...</p>';

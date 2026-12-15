@@ -269,6 +269,8 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/cups.js` | The Tournaments strip on the menu, hosting one, and the standings. |
 | `supabase/parties.sql` | Party brackets: lobby, room codes, invites, the bracket and byes. |
 | `js/party.js` | The party strip on the menu, joining with a code, the lobby and the bracket. |
+| `supabase/stats.sql` | Play statistics: the events table, and ready-made reports (listed at the top of the file). |
+| `js/stats.js` | Sends the anonymous play statistics. Only counts on minedgame.ca, not when testing on your computer. |
 | `js/weather.js` | What day it is (Eastern time) and this visit's weather. |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |

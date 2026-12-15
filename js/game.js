@@ -154,6 +154,7 @@
     if (a.kind === 'board') return document.dispatchEvent(new CustomEvent('mined:daily'));
     if (a.kind === 'cup') return document.dispatchEvent(new CustomEvent('mined:cup', { detail: a.friend }));
     if (a.kind === 'party') { toMenu(); return document.dispatchEvent(new CustomEvent('mined:party')); }
+    if (match) stat('play_again', statMatch(match));
     if (a.kind !== 'rematch' || !window.MinedFriends) return startMatch({ ranked: lastRanked });
     b.disabled = true; b.textContent = 'Asking ' + a.friend.name + '...';
     MinedFriends.rematch(a.friend.name, a.friend.mode).then(function (r) {
@@ -176,7 +177,55 @@
     $('#' + id).classList.add('active');
     document.dispatchEvent(new CustomEvent('mined:screen', { detail: id }));
   }
-  function toMenu() {
+  // ---- Play statistics (js/stats.js): what gets played, never who or what they typed ----
+  function stat(event, props) { if (window.MinedStats) MinedStats.track(event, props); }
+  function statMatch(m) {
+    var L = m.live, Cloud = window.MinedCloud;
+    return {
+      mode: m.ranked ? 'ranked' : m.friend ? (m.friend.party ? 'party' : 'friend') : m.cup ? 'cup' : m.daily ? 'daily' : m.local ? 'local' : 'casual',
+      rival: m.local ? 'local' : !L ? 'bot' : L.kind === 'daily' || L.kind === 'cup' ? (L.ghost ? 'ghost' : 'nobody') : 'player',
+      topic: m.topic, rules: L && L.team ? '2v2 ' + L.team : m.classic ? 'classic' : 'dig',
+      count: m.count, signed: !!(Cloud && Cloud.user())
+    };
+  }
+  function statSecs(since) { return Math.round((performance.now() - since) / 1000); }
+  function statStart(resumed) {
+    var e = statMatch(match);
+    e.secs = statSecs(match.askedAt);   // how long the search and the countdown took
+    match.playedAt = performance.now();
+    stat(resumed ? 'match_resume' : 'match_start', e);
+  }
+  // Leaving before the end: during the search or the countdown, or part-way through.
+  function statLeave(how) {
+    var m = match; if (!m || m.statOver || m.state === 'results') return;
+    m.statOver = true;
+    var e = statMatch(m), r = m.round;
+    e.result = how;
+    if (m.state === 'countdown') { e.secs = statSecs(m.askedAt); return stat('match_cancel', e); }
+    e.secs = statSecs(m.playedAt);
+    e.done = Math.max(0, m.ri - (r && !r.reveal ? 1 : 0));
+    if (r && !r.reveal) { e.prompt = r.pr.q; e.cat = r.pr.cat; }
+    stat('match_quit', e);
+  }
+  // A prompt is over: how it went for the person (or both people) playing here.
+  function statPrompt() {
+    var r = match.round, e0 = statMatch(match);
+    match.players.forEach(function (p) {
+      if (p.isBot) return;
+      var res = r.answers[p.i], e = { mode: e0.mode, rules: e0.rules, signed: e0.signed };
+      e.prompt = r.pr.q; e.cat = r.pr.cat; e.done = match.ri;
+      e.tier = res.tier; e.digs = r.dig[p.i].tunnel.length; e.misses = (r.misses || [])[p.i] || 0;
+      e.result = res.tier >= 0 ? 'banked' : res.caved ? 'cave-in' : 'blank';
+      e.secs = r.took && r.took[p.i];
+      stat('prompt', e);
+    });
+  }
+  window.addEventListener('pagehide', function () {
+    statLeave('closed'); if (window.MinedStats) MinedStats.flush();
+  });
+
+  function toMenu(e) {
+    statLeave(e && e.type === 'click' ? 'menu' : match && match.why || 'failed');
     liveLeave();
     // Walking out of a ranked match counts as a loss.
     if (match && match.ranked && !match.ranked.done) {
@@ -199,7 +248,7 @@
   document.addEventListener('mined:profile', renderRank);   // signed in or out (js/cloud.js)
   renderRank();
   // The Trading Post (js/shop.js) opens from the menu and the results.
-  window.MinedGame = { show: show, leave: function () { match = null; },
+  window.MinedGame = { show: show, leave: function () { statLeave('menu'); match = null; },
     // A friendly live match (js/friends.js): { name, mode, id } you sent, or { name, mode, incoming } you accepted.
     startFriend: function (f) { startMatch({ friend: f }); },
     // Today's Daily Mineshaft run (js/daily.js).
@@ -877,6 +926,7 @@
   function startMatch(opts) {
     var ranked = !!(opts && opts.ranked === true), friend = opts && opts.friend || null, cup = opts && opts.cup || null;
     lastRanked = ranked;
+    statLeave('new match');
     var parts = ranked ? ['count', '7'] : settings.match.split('-'), fm = null;
     if (friend || cup) { fm = (friend || cup).mode.split(':'); parts = ['count', fm[1]]; }   // 'normal:8:mixed:dig'
     var local = !ranked && !fm && settings.opponent === 'local', daily = !ranked && !fm && parts[0] === 'daily';
@@ -888,6 +938,7 @@
       count: +parts[1] || 12, ri: 0, round: null, daily: daily,
       deck: daily ? dailyDeck(today()) : makeDeck(ranked ? 'mixed' : fm ? fm[2] : settings.category),
       friend: friend, cup: cup, rules: fm ? fm[3] : null,
+      topic: ranked || daily ? 'mixed' : fm ? fm[2] : settings.category, askedAt: performance.now(),
       state: 'countdown',
       startAt: 0, endAt: 0, shake: 0,
       players: [], fx: [], pops: [], shows: [], flash: 0, streaks: [], banner: null, t: 0
@@ -913,6 +964,7 @@
         m.bot = ratedBot(t.opp_rating);
       });
     })(match);
+    match.classic = classic();   // for the statistics
     match.players.push(makePlayer(0, n1, false));
     match.players.push(makePlayer(1, n2, !local));
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
@@ -1045,7 +1097,7 @@
             return setTimeout(function () {
               if (!match || match.id !== id) return;
               ov.classList.add('hidden'); mm.classList.add('hidden');
-              match.state = 'playing';
+              match.state = 'playing'; statStart(true);
               liveResume();
             }, 1800);
           }
@@ -1079,6 +1131,7 @@
           '<div class="mm-sub">' + (C.mine ? 'Your tournament' : esc(C.host) + '\'s tournament') + ' · one run each, best score wins</div>';
         (Cloud && Cloud.liveOn() ? Cloud.referee({ action: 'cup', cup: C.id, op: 'start' }) : Promise.resolve(null)).then(function (r) {
           if (!match || match.id !== id) return;
+          if (r && (r.error === 'played' || r.error === 'closed')) match.why = r.error;
           if (r && r.error === 'played') return cupMsg('You\'ve had your run', 'One run each. Here are the standings');
           if (r && r.error === 'closed') return cupMsg('This tournament is over', 'Here are the final standings');
           if (!r || !r.match) return cupMsg('Couldn\'t reach the referee', 'Try again in a moment');
@@ -1091,6 +1144,7 @@
         var F = match.friend, fname = esc(F.name);
         var giveUp = function (why) {
           if (!match || match.id !== id) return;
+          match.why = ended || 'failed';
           mm.innerHTML = '<div class="mm-title">' + why + '</div><div class="mm-sub">Back to the menu...</div>';
           Chip.bad();
           setTimeout(function () { if (match && match.id === id) { ov.classList.add('hidden'); toMenu(); } }, 2200);
@@ -1128,6 +1182,7 @@
         Cloud.referee({ action: 'daily', op: 'start' }).then(function (r) {
           if (!match || match.id !== id) return;
           if (r && r.error === 'played') {
+            match.why = 'played';
             mm.innerHTML = '<div class="mm-title">You\'ve dug today\'s mineshaft</div><div class="mm-sub">A new one opens at midnight Eastern time</div>';
             Chip.bad();
             return setTimeout(function () {
@@ -1174,7 +1229,7 @@
       if (n > 0) { n--; setTimeout(step, 800); }
       else {
         setTimeout(function () { ov.classList.add('hidden'); }, 500);
-        match.state = 'playing';
+        match.state = 'playing'; statStart();
         startRound();
       }
     }
@@ -1432,6 +1487,7 @@
 
   // Not in the mine: no harm done, have another go (with a suggestion for a typo).
   function retry(p, res) {
+    var ms = match.round.misses = match.round.misses || [0, 0]; ms[p.i]++;
     if (res.near) {
       // Put the suggestion in the box, selected: Enter digs it, typing replaces it.
       ui.result.innerHTML = '<b>' + esc(res.typed) + '</b> <span class="tier bad">isn\'t in the mine.</span> Did you mean <b>' +
@@ -1523,6 +1579,7 @@
     r.answers[p.i] = res;
     p.answered++;
     var secs = (now - (match.local ? r.turnStart : r.start)) / 1000;
+    (r.took = r.took || [])[p.i] = Math.round(secs);
     if (res.tier >= 0) {
       var D = T.dig, R = T.rarity[res.tier];
       p.correct++; p.streak++; p.best = Math.max(p.best, p.streak);
@@ -1597,6 +1654,7 @@
   function reveal() {
     var r = match.round, P = match.players, id = match.id;
     r.reveal = true; lockInput();
+    statPrompt();
     if (window.Music) { Music.tension(0); Music.duck(true); }
     P.forEach(function (p) { if (p.tn) p.tn.active = false; });   // the veins ahead fade back into the rock
     var mine = r.answers[0], st = ui.steps[match.ri - 1];
@@ -3286,6 +3344,9 @@
     Cos.save();
     var result = win === a ? 'win' : win ? 'loss' : 'tie';
     rankResult(result, a.score - b.score);
+    var ended = statMatch(match);
+    ended.result = result; ended.done = match.ri; ended.secs = statSecs(match.playedAt);
+    stat('match_end', ended);
     // Signed in: the server pays the same haul (it works out the bonuses itself), and its numbers win.
     if (window.MinedCloud) MinedCloud.finishMatch(match.ticket, { result: result, margin: a.score - b.score, answers: answers, daily: gotDaily });
     $('#haul').innerHTML = '<div class="haul-title">' + esc(a.name) + '\'s haul</div>' +

@@ -69,6 +69,7 @@
   // ---- The panel ----
   function open() {
     if (!Cloud.user()) return;
+    if (window.MinedStats) MinedStats.track('friends_open');
     note = ''; modal.classList.remove('hidden');
     draw(); refresh(); schedule();
     var i = box.querySelector('.fr-search'); if (i) i.focus();

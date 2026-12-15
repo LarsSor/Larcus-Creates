@@ -181,6 +181,7 @@
   function open(what) {
     note = '';
     if (!Cloud.user()) { if (window.Chip) Chip.bad(); return; }
+    if (window.MinedStats) MinedStats.track('party_open');
     modal.classList.remove('hidden');
     if (what === 'join' && !(pid && st && st.state !== 'over')) { view = 'join'; draw(); return; }
     view = 'party';

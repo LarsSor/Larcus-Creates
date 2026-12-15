@@ -89,6 +89,7 @@
     box.innerHTML = html;
   }
   function open() {
+    if (window.MinedStats) MinedStats.track('daily_open');
     box.innerHTML = '<h3>Today\'s Mineshaft</h3><p class="db-sub">Loading...</p>';
     modal.classList.remove('hidden');
     load().then(draw);
