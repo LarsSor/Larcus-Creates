@@ -2581,11 +2581,11 @@
     if (camY > 16) return;
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
     var X = WXT, k = WK, O = X ? X.bd : null, mv = !!O && !X.still, dir = wdir(WX);   // (the old layers still fit well enough if the window was resized meanwhile)
-    var aSky = O ? ramp(k, 0.03, 0.8) : 1, aLand = O ? ramp(k, 0.1, 0.85) : 1;
-    var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.02 : 0.1, mv ? 0.45 : 0.85) : 1;   // (moving fronts stay solid)
+    var aSky = O ? fast(k, 0, 0.8) : 1, aLand = O ? fast(k, 0.02, 0.85) : 1;   // (fast at first, so a press shows at once)
+    var aOut = O ? 1 - (mv ? ramp(k, 0.35, 0.85) : fast(k, 0, 0.7)) : 0, aIn = O ? fast(k, 0, mv ? 0.45 : 0.85) : 1;   // (moving fronts stay solid)
     // A front: the old clouds blow away downwind, faster and faster, as the new ones sweep in from upwind.
-    var sOut = mv ? dir * k * k * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
-    var tw = (O && O.wx.tornado ? 1 - ramp(k, 0, 0.6) : 0) + (WX.tornado ? (O ? ramp(k, 0.3, 0.95) : 1) : 0);   // how much tornado weather
+    var sOut = mv ? dir * k * (1 + k) * 0.5 * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
+    var tw = (O && O.wx.tornado ? 1 - fast(k, 0, 0.6) : 0) + (WX.tornado ? (O ? fast(k, 0.05, 0.95) : 1) : 0);   // how much tornado weather
     if (camY < BD.yt + 4) {
       g.fillStyle = O ? O.top : BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4);
       if (O) { g.globalAlpha = aSky; g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); g.globalAlpha = 1; }
@@ -2607,8 +2607,8 @@
       if (i === 0) drawSuns(g, o, O, aSky);
       if (i === 1) {   // the aurora hangs in front of the far clouds, behind the mountains
         var at = REDUCED ? 0 : t;
-        if (O && O.wx.aurora) { g.globalAlpha = 1 - ramp(k, 0, 0.4); drawAurora(g, at); }
-        if (WX.aurora) { g.globalAlpha = O ? ramp(k, 0.3, 1) : 1; drawAurora(g, at); }
+        if (O && O.wx.aurora) { g.globalAlpha = 1 - fast(k, 0, 0.4); drawAurora(g, at); }
+        if (WX.aurora) { g.globalAlpha = O ? fast(k, 0.05, 1) : 1; drawAurora(g, at); }
         g.globalAlpha = 1;
       }
       if (i === 2) drawRainbow(g, o);
@@ -2649,9 +2649,11 @@
   // th: the sun's (or moon's) angle on its path; nk: how dark it is (0 day, 1 night), while changing too.
   function dayState(now) {
     var u = DRIFT0 + (REDUCED ? 0 : now / DRIFT);
-    return { th: Math.PI / 2 + 1.1 * Math.sin(u * Math.PI * 2), nk: WXT ? lerp(WXT.wx.stars ? 1 : 0, WX.stars ? 1 : 0, ramp(WK, 0.2, 0.9)) : WX.stars ? 1 : 0 };
+    return { th: Math.PI / 2 + 1.1 * Math.sin(u * Math.PI * 2), nk: WXT ? lerp(WXT.wx.stars ? 1 : 0, WX.stars ? 1 : 0, fast(WK, 0, 0.85)) : WX.stars ? 1 : 0 };
   }
   function ramp(k, a, b) { return smooth(clamp((k - a) / (b - a), 0, 1)); }
+  // The same, but quick at first and settling gently (ease-out): a change of weather answers the button at once.
+  function fast(k, a, b) { var u = 1 - clamp((k - a) / (b - a), 0, 1); return 1 - u * u * u; }
   function wdir(W) { var f = W.fall && W.fall[W.fall.length - 1]; return f && f.drift ? (f.drift > 0 ? 1 : -1) : 1; }
   function setWeather(key) {
     if (!window.MinedDay || !MinedDay.choose || !world || !home) return;
@@ -2672,7 +2674,7 @@
   // How dark it is (0 day, 1 night) and how much light comes down the shafts, while changing too.
   function nightK() { return DS ? DS.nk : WX.stars ? 1 : 0; }
   function liteOf(W) { return W.stars ? 0.5 : 0.35 + Math.min(1, W.sun == null ? 1 : W.sun) * 0.65; }
-  function skyLite() { return WXT ? lerp(liteOf(WXT.wx), liteOf(WX), ramp(WK, 0.2, 0.9)) : liteOf(WX); }
+  function skyLite() { return WXT ? lerp(liteOf(WXT.wx), liteOf(WX), fast(WK, 0, 0.85)) : liteOf(WX); }
 
   // The sun or moon: a soft glow and a pixel disc (the moon a crescent). red: how far into a sunset (or sunrise) it is.
   function drawSun(g, x, y, R, night, a, red, o) {
@@ -2729,7 +2731,7 @@
   function drawGrassChange(g) {
     if (!WXT || camY > 4) return;
     var F = WXT.bd, k = WK, patchy = !!(WXT.wx.snowy || WXT.wx.icy) !== !!(WX.snowy || WX.icy);
-    var cover = patchy ? ramp(k, 0.3, 0.95) : ramp(k, 0.2, 0.9);
+    var cover = patchy ? fast(k, 0.03, 0.95) : fast(k, 0, 0.85);
     if (cover >= 1) return;
     var c0 = [css(F.grass[0], 1.15), css(F.grass[0], 1), css(F.grass[1], 1.15), css(F.grass[1], 1), css(F.grass[1], 0.75)];
     if (!patchy) g.globalAlpha = 1 - cover;
@@ -2917,7 +2919,7 @@
       amp = WX.gusts || WX.key === 'windy' ? 1.1 : 0.55;
       if (WX.gusts) lean = windDir() * Math.max(0, gustK(AT) - 0.8) * 1.8;   // a gust bends them over
     }
-    var pine = WXT ? mix3(WXT.bd.pine, PINE, ramp(WK, 0.2, 0.9)) : PINE;   // the pines darken for night (or brighten) as the weather changes
+    var pine = WXT ? mix3(WXT.bd.pine, PINE, fast(WK, 0, 0.85)) : PINE;   // the pines darken for night (or brighten) as the weather changes
     var light = css(pine, 1.35), dark = css(pine, 1), trunk = css(WOOD_D, 1);
     function run(x0, x1, y, off, col) {   // pixels x0..x1 of one row, only away from the mine (|x| > 100)
       if (x0 < 101 && x1 > -101) { if (x1 >= 101) x0 = 101; else if (x0 <= -101) x1 = -101; else return; }
@@ -3118,8 +3120,8 @@
     if (REDUCED) t = 0;   // reduced motion: the weather holds still (no falling, no flashes)
     if (!WXT) { drawWx(g, t, WX, 1, sky); return; }
     // Changing (8e): the old weather dies away as the new one builds up.
-    drawWx(g, t, WXT.wx, 1 - ramp(WK, 0, 0.6), sky);
-    drawWx(g, t, WX, ramp(WK, 0.08, 0.85), sky, true);
+    drawWx(g, t, WXT.wx, 1 - fast(WK, 0, 0.6), sky);
+    drawWx(g, t, WX, fast(WK, 0, 0.85), sky, true);
   }
   // One weather's effects at a given strength (amt 0..1). arriving: it's the new weather coming in.
   function drawWx(g, t, W, amt, sky, arriving) {
@@ -3162,7 +3164,7 @@
       var k = Math.floor(t / 7);   // one strike somewhere in each 7 seconds
       strike(g, k, t - k * 7 - hash(k, 1, 77) * 4, sky, amt);
       // A storm rolling in opens with one big strike, just as the rain gets going.
-      if (arriving && WXT && !WXT.still) strike(g, 9001, (performance.now() - WXT.at - WXT.dur * 0.35) / 1000, sky, 1.25);
+      if (arriving && WXT && !WXT.still) strike(g, 9001, (performance.now() - WXT.at - WXT.dur * 0.2) / 1000, sky, 1.25);
     }
   }
   // A lightning flash (ph: seconds into it, 0.32 long), with a jagged bolt; k picks where.
