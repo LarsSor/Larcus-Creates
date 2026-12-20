@@ -2585,6 +2585,7 @@
     var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.05 : 0.25, mv ? 0.5 : 0.9) : 1;   // (moving fronts stay solid)
     // A front: the old clouds blow away downwind, faster and faster, as the new ones sweep in from upwind.
     var sOut = mv ? dir * k * k * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
+    var tw = (O && O.wx.tornado ? 1 - ramp(k, 0, 0.6) : 0) + (WX.tornado ? (O ? ramp(k, 0.3, 0.95) : 1) : 0);   // how much tornado weather
     if (camY < BD.yt + 4) {
       g.fillStyle = O ? O.top : BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4);
       if (O) { g.globalAlpha = aSky; g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); g.globalAlpha = 1; }
@@ -2611,6 +2612,7 @@
         g.globalAlpha = 1;
       }
       if (i === 2) drawRainbow(g, o);
+      if ((i === 2 || i === 3) && tw > 0.004) drawTwisters(g, REDUCED ? 0 : t, i - 2, tw, o);   // far twisters before the mountains, nearer ones behind the hills
     }
   }
   // A layer of clouds drifting with its weather's wind (far ones slowest), wrapping round off-screen; each fades out near the logo.
@@ -3241,15 +3243,35 @@
     g.globalAlpha = 1;
   }
   // A twister wandering on the far side of the valley, well away from the mine. amt: how far down it reaches (it touches down, and lifts off).
-  function drawTornado(g, t, amt) {
-    var tx = 122 + Math.sin(t * 0.08) * 14, base = groundY(Math.round(tx)), top = -74, yy, reach = top + (base - top) * smooth(clamp(amt, 0, 1));
-    g.globalAlpha = Math.min(1, amt * 3);
-    for (yy = top; yy <= reach; yy++) {
-      var f = (yy - top) / (base - top), w = lerp(13, 1.5, Math.pow(f, 0.7));
-      var cx = tx + Math.sin(t * 3 + yy * 0.15) * 2 * f - f * 5;
-      g.fillStyle = ((yy + Math.floor(t * 18)) % 4 === 0) ? 'rgba(120,128,122,0.9)' : 'rgba(78,84,82,0.85)';
-      g.fillRect(Math.round(cx - w - camX), yy - camY, Math.round(w * 2), 1);
+  // One twister's funnel at world x cx, from the cloud base (top) down as far as reach (it touches the ground at base).
+  // w: how wide it is at the top; c: [r, g, b, alpha]; o: the layer's parallax offset; seed: so each one turns and
+  // sways in its own time; lean: how far its foot trails behind. It's shaded round (lit on the left, dark on the
+  // right), with bands that wind up it as it turns, ragged edges, a lazy S-bend, and a top that fans out into the cloud.
+  function funnel(g, t, cx, top, base, reach, w, c, o, seed, lean) {
+    var H = base - top, sh = [1.2, 1, 0.74], col = [], s3, i;
+    for (s3 = 0; s3 < 3; s3++) for (i = 0; i < 2; i++) {   // three shades across, each plain or in a band
+      var m = sh[s3] * (i ? 0.84 : 1);
+      col.push('rgba(' + Math.min(255, Math.round(c[0] * m)) + ',' + Math.min(255, Math.round(c[1] * m)) + ',' + Math.min(255, Math.round(c[2] * m)) + ',');
     }
+    for (var yy = top; yy <= reach; yy++) {
+      var f = (yy - top) / H, flare = Math.max(0, 0.14 - f) / 0.14;
+      var ww = lerp(w, Math.max(0.6, w * 0.1), Math.pow(f, 0.55)) * (1 + flare * flare * 0.8) * (1 + (noise(yy * 0.3, t * 1.4 + seed, 9) - 0.5) * 0.3);
+      var x = cx + lean * f + Math.sin(f * 4 + t * 0.6 + seed) * w * 0.3 * f + Math.sin(t * 3 + yy * 0.15 * 13 / w + seed) * f * Math.min(1, w / 13) * 1.3;
+      var L = Math.round(x - ww - camX + o[0]), n = Math.max(1, Math.round(ww * 2)), Y = Math.round(yy - camY + o[1]);
+      var a = (c[3] * Math.min(1, 0.3 + f * 7)).toFixed(3) + ')';   // fading up into the cloud
+      if (n < 3) { g.fillStyle = col[2] + a; g.fillRect(L, Y, n, 1); continue; }
+      for (s3 = 0; s3 < 3; s3++) {
+        var x0 = L + Math.floor(n * s3 / 3), x1 = L + Math.floor(n * (s3 + 1) / 3);
+        var band = Math.floor((yy - top) / 2.5 + s3 * 0.55 + t * 6 + seed) & 1;   // slanting bands that climb as it turns
+        g.fillStyle = col[s3 * 2 + band] + a; g.fillRect(x0, Y, x1 - x0, 1);
+      }
+    }
+  }
+  // The big twister, close by on the right of the mine.
+  function drawTornado(g, t, amt) {
+    var tx = 122 + Math.sin(t * 0.08) * 14, base = groundY(Math.round(tx)), top = -74, reach = top + (base - top) * smooth(clamp(amt, 0, 1));
+    g.globalAlpha = Math.min(1, amt * 3);
+    funnel(g, t, tx, top, base, reach, 13, [98, 105, 100, 0.92], [0, 0], 0, -5);
     if (amt < 0.97) { g.globalAlpha = 1; return; }   // the dust only kicks up once it's down
     g.fillStyle = 'rgba(120,100,80,0.5)'; g.fillRect(Math.round(tx - 14 - camX), base - 3 - camY, 22, 3);
     g.fillStyle = '#5a4630';
@@ -3259,20 +3281,97 @@
     }
     g.globalAlpha = 1;
   }
-  // Shooting stars streaking across a night sky.
+  // More twisters out across the country: smaller, paler and slower the farther off they are. Each one comes down
+  // somewhere along the horizon, wanders with the wind for a while, then lifts back into the cloud, and later
+  // another comes down somewhere else. Depth 0: far off, in front of the mountains; 1: nearer, behind the hills
+  // (their feet hidden behind the land, so they really are out there).
+  var TWISTERS = [
+    { d: 0, per: 16, off: 0, s: 0.3, top: -58, c: [128, 138, 126, 0.4] },
+    { d: 0, per: 21, off: 11, s: 0.4, top: -62, c: [122, 132, 120, 0.46] },
+    { d: 0, per: 27, off: 4, s: 0.24, top: -54, c: [134, 144, 132, 0.34] },
+    { d: 1, per: 19, off: 7, s: 0.62, top: -72, c: [104, 112, 105, 0.74] },
+    { d: 1, per: 25, off: 15, s: 0.5, top: -68, c: [110, 118, 110, 0.66] }
+  ];
+  function drawTwisters(g, t, d, amt, o) {
+    var dir = windDir();
+    TWISTERS.forEach(function (tw, n) {
+      if (tw.d !== d) return;
+      var tt = t + tw.off, k = Math.floor(tt / tw.per), u = tt / tw.per - k;   // u: how far through this one's turn
+      if (hash(k, n, 70) < 0.2) return;                                        // some turns the sky stays clear there
+      var down = ramp(u, 0.05, 0.22) * (1 - ramp(u, 0.7, 0.88));               // comes down, stays, lifts
+      if (down <= 0.004) return;
+      var side = hash(k, n, 71) < 0.5 ? -1 : 1, edge = CALM * 0.6;
+      var x = side * (edge + hash(k, n, 72) * Math.max(10, PW / 2 - edge - 10)) + (u - 0.5) * 40 * tw.s * dir;
+      var base = -2, reach = tw.top + (base - tw.top) * down;
+      g.globalAlpha = Math.min(1, amt * 2) * Math.min(1, down * 4);
+      funnel(g, t * (0.6 + tw.s * 0.6), x, tw.top, base, reach, 13 * tw.s, tw.c, o, n * 2.3 + k, -5 * tw.s * dir);
+    });
+    g.globalAlpha = 1;
+  }
+  // A meteor shower: shooting stars of every size and colour, streaking out from one spot high in the sky (the
+  // radiant, as in a real shower), with a few strays going their own way, and every so often a big slow fireball
+  // that flares, throws off sparks and breaks up. Each one's look comes from a hash, so nothing needs storing.
+  var MET_COLS = ['255,250,228', '255,250,228', '255,236,170', '170,255,196', '255,186,120', '186,204,255', '255,176,206'];
+  var BALL_COLS = ['255,190,110', '160,255,186', '206,214,255'];
   function drawMeteors(g, t, sky, amt) {
-    [[0.6, 0], [0.9, 40], [1.4, 80]].forEach(function (st) {
-      var per = st[0], k = Math.floor(t / per), ph = t - k * per;
-      if (ph > 0.5) return;
-      var sx = hash(k, 1, 93 + st[1]) * PW * 1.2, sy = sky * (0.3 + hash(k, 2, 93 + st[1]) * 0.35);   // below the HUD, above the hills
-      var hx = sx - ph * 150, hy = sy + ph * 80;
-      for (var j = 0; j < 16; j++) {
-        var x = Math.round(hx + j * 1.7), y = Math.round(hy - j * 0.9);
-        if (y < 0 || y + camY >= -(4 + noise((x + camX) / 27, 2.2, 6) * 18) - 2) continue;   // gone behind the near hills
-        g.fillStyle = 'rgba(255,250,225,' + (0.95 * amt * (1 - j / 16) * (1 - ph * 1.4)).toFixed(3) + ')';
-        g.fillRect(x, y, j < 3 ? 2 : 1, 1);
+    var rx = PW * 0.6, ry = -sky * 0.2;   // the radiant: up above the top of the screen, right of the logo
+    [[0.5, 0], [0.75, 1], [1.1, 2], [1.6, 3], [2.4, 4]].forEach(function (st) {
+      var per = st[0], sd = 211 + st[1] * 17, k = Math.floor(t / per);
+      for (var c = k - 1; c <= k; c++) {   // (one from the turn before may still be falling)
+        if (hash(c, 0, sd) < 0.25) continue;   // some turns pass without one
+        var life = 0.35 + hash(c, 1, sd) * 0.5, ph = t - c * per - hash(c, 2, sd) * per * 0.5;
+        if (ph < 0 || ph > life) continue;
+        var size = hash(c, 3, sd) < 0.18 ? 2 : 1, len = 7 + Math.floor(hash(c, 4, sd) * 20) + size * 7, sp = 120 + hash(c, 5, sd) * 170;
+        var x0 = hash(c, 6, sd) * PW, y0 = sky * (0.12 + hash(c, 7, sd) * 0.45), dx, dy;
+        if (hash(c, 8, sd) < 0.82) { dx = x0 - rx; dy = y0 - ry; }   // away from the radiant
+        else { var an = hash(c, 9, sd) * Math.PI * 2; dx = Math.cos(an); dy = 0.2 + Math.abs(Math.sin(an)) * 0.7; }   // a stray
+        var m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m;
+        var a = 0.95 * amt * Math.min(1, ph / 0.07) * (1 - ramp(ph / life, 0.55, 1));
+        streak(g, x0 + dx * ph * sp, y0 + dy * ph * sp, dx, dy, len, size, MET_COLS[Math.floor(hash(c, 10, sd) * MET_COLS.length)], a);
       }
     });
+    // The fireball: about one every 15 seconds, slow and bright, lighting up the sky a little.
+    var FP = 15, fk = Math.floor(t / FP), fl = 2.8, fph = t - fk * FP - hash(fk, 1, 251) * (FP - fl - 1);
+    if (hash(fk, 0, 251) < 0.15 || fph < 0 || fph > fl) return;
+    var side = hash(fk, 2, 251) < 0.5 ? -1 : 1, col = BALL_COLS[Math.floor(hash(fk, 3, 251) * BALL_COLS.length)];
+    var fdx = side * 0.86, fdy = 0.51, fsp = 52 + hash(fk, 4, 251) * 26;
+    var fx = PW / 2 - side * PW * (0.18 + hash(fk, 5, 251) * 0.26) + fdx * fph * fsp, fy = sky * (0.06 + hash(fk, 6, 251) * 0.14) + fdy * fph * fsp;
+    var fa = amt * Math.min(1, fph / 0.35) * (1 - ramp(fph / fl, 0.72, 1)), flick = REDUCED ? 1 : 0.85 + 0.15 * Math.sin(t * 40);
+    if (fa <= 0.01) return;
+    g.fillStyle = 'rgba(' + col + ',' + (0.05 * fa * flick).toFixed(3) + ')'; g.fillRect(0, 0, PW, sky);   // the sky flickers with it
+    if (!meteorHidden(Math.round(fx), Math.round(fy))) {
+      var gr = g.createRadialGradient(fx, fy, 0, fx, fy, 12);
+      gr.addColorStop(0, 'rgba(' + col + ',' + (0.5 * fa * flick).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+      g.fillStyle = gr; g.fillRect(fx - 12, fy - 12, 24, 24);
+    }
+    streak(g, fx, fy, fdx, fdy, 50, 3, col, fa, true);
+    for (var i = 0; i < 8; i++) {   // sparks shed along the trail
+      var back = 8 + i * 5 + hash(i, Math.floor(t * 14), 252) * 4, jit = (hash(i, Math.floor(t * 14), 253) - 0.5) * 5;
+      var sx = Math.round(fx - fdx * back - fdy * jit), sy = Math.round(fy - fdy * back + fdx * jit);
+      if (sy < 0 || meteorHidden(sx, sy)) continue;
+      g.fillStyle = 'rgba(' + col + ',' + (0.75 * fa * (1 - i / 8)).toFixed(3) + ')'; g.fillRect(sx, sy, 1, 1);
+    }
+    if (fph > fl * 0.6) [-0.16, 0.12, 0.26].forEach(function (da, j) {   // near the end it breaks into pieces
+      var e = (fph - fl * 0.6) * fsp * (0.7 + j * 0.15), c2 = Math.cos(da), s2 = Math.sin(da), bx = fdx * c2 - fdy * s2, by = fdx * s2 + fdy * c2;
+      streak(g, fx + bx * e - fdx * 4, fy + by * e - fdy * 4, bx, by, 12 + j * 3, j ? 1 : 2, col, fa * 0.85);
+    });
+  }
+  // A shooting star's streak, head at x, y (screen), trailing back along -dx, -dy: a white-hot head and a coloured
+  // tail that fades out. big: a fireball's thick tail.
+  function streak(g, hx, hy, dx, dy, len, size, col, a, big) {
+    if (a <= 0.01) return;
+    for (var j = 0; j < len; j++) {
+      var x = Math.round(hx - dx * j), y = Math.round(hy - dy * j);
+      if (y < 0 || y >= PH || x < -2 || x > PW + 2 || meteorHidden(x, y)) continue;
+      var f = j / len, w = j < size * 2 ? size : big && f < 0.45 ? size - 1 : 1, h = Math.floor(w / 2);
+      g.fillStyle = 'rgba(' + (j < size ? '255,255,248' : col) + ',' + (a * Math.pow(1 - f, 1.3)).toFixed(3) + ')';
+      g.fillRect(x - h, y - h, w, w);
+    }
+  }
+  // Is screen pixel x, y behind the mountains or the hills?
+  function meteorHidden(x, y) {
+    var wx = x + camX;
+    return y + camY >= -Math.max(mountH(wx), 4 + noise(wx / 27, 2.2, 6) * 18) - 1;
   }
   // Northern lights: soft green and violet curtains that sway across the night sky.
   function drawAurora(g, t) {
