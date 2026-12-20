@@ -2362,10 +2362,10 @@
     old.players.forEach(function (p) { p.mOut = false; p.dropDur = 0; p.vdrop = 0; p.vel = 0; p.rise0 = p.s; p.jamUntil = 0; });
     home = { m: old, rise: { at: performance.now(), dur: REDUCED ? 1 : 1700 + Math.min(1300, old.players[0].s * 2), from: camY } };
   }
-  function snapshot() {
+  function snapshot(quick) {   // quick: a short blend (pressing for new weather while it's still changing)
     var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
     c.getContext('2d').drawImage(cv, 0, 0);
-    fade = { img: c, at: performance.now(), dur: REDUCED ? 300 : 1400 };
+    fade = { img: c, at: performance.now(), dur: REDUCED || quick ? 300 : 1400 };
   }
   function drawHome(now, dt) {
     var saved = match, seen = mouse.seen, m = home.m;
@@ -2581,8 +2581,8 @@
     if (camY > 16) return;
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
     var X = WXT, k = WK, O = X ? X.bd : null, mv = !!O && !X.still, dir = wdir(WX);   // (the old layers still fit well enough if the window was resized meanwhile)
-    var aSky = O ? ramp(k, 0.12, 0.85) : 1, aLand = O ? ramp(k, 0.2, 0.9) : 1;
-    var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.05 : 0.25, mv ? 0.5 : 0.9) : 1;   // (moving fronts stay solid)
+    var aSky = O ? ramp(k, 0.03, 0.8) : 1, aLand = O ? ramp(k, 0.1, 0.85) : 1;
+    var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.02 : 0.1, mv ? 0.45 : 0.85) : 1;   // (moving fronts stay solid)
     // A front: the old clouds blow away downwind, faster and faster, as the new ones sweep in from upwind.
     var sOut = mv ? dir * k * k * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
     var tw = (O && O.wx.tornado ? 1 - ramp(k, 0, 0.6) : 0) + (WX.tornado ? (O ? ramp(k, 0.3, 0.95) : 1) : 0);   // how much tornado weather
@@ -2656,7 +2656,7 @@
   function setWeather(key) {
     if (!window.MinedDay || !MinedDay.choose || !world || !home) return;
     if (WX.key === key && !WXT) return;
-    if (WXT) snapshot();
+    if (WXT) snapshot(true);
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
     var from = BD, before = WX;
     MinedDay.choose(key); applyWeather(); tiles.clear(); weatherLine();
@@ -3119,7 +3119,7 @@
     if (!WXT) { drawWx(g, t, WX, 1, sky); return; }
     // Changing (8e): the old weather dies away as the new one builds up.
     drawWx(g, t, WXT.wx, 1 - ramp(WK, 0, 0.6), sky);
-    drawWx(g, t, WX, ramp(WK, 0.3, 0.95), sky, true);
+    drawWx(g, t, WX, ramp(WK, 0.08, 0.85), sky, true);
   }
   // One weather's effects at a given strength (amt 0..1). arriving: it's the new weather coming in.
   function drawWx(g, t, W, amt, sky, arriving) {
@@ -3162,7 +3162,7 @@
       var k = Math.floor(t / 7);   // one strike somewhere in each 7 seconds
       strike(g, k, t - k * 7 - hash(k, 1, 77) * 4, sky, amt);
       // A storm rolling in opens with one big strike, just as the rain gets going.
-      if (arriving && WXT && !WXT.still) strike(g, 9001, (performance.now() - WXT.at - WXT.dur * 0.6) / 1000, sky, 1.25);
+      if (arriving && WXT && !WXT.still) strike(g, 9001, (performance.now() - WXT.at - WXT.dur * 0.35) / 1000, sky, 1.25);
     }
   }
   // A lightning flash (ph: seconds into it, 0.32 long), with a jagged bolt; k picks where.
