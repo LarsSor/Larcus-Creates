@@ -33,6 +33,7 @@
 
   /*
     icon: a small symbol for the menu's weather chip. sky: top and bottom colours. clouds: how much sky is cloud (lower = more).
+    sun: how strong the sun is (at night, with stars: the moon); warm: how much the sky warms by the horizon.
     land: how bright the hills and grass are; tint: blend the land toward a colour.
     fall: layers of things falling or blowing past (n per 300 px of screen,
     v = fall speed range, drift = sideways speed, sway, len = streak length).
@@ -40,35 +41,35 @@
   */
   var RAIN = 'rgba(190,210,235,0.55)', WHITE = 'rgba(255,255,255,0.9)';
   var KINDS = {
-    clear:    { icon: '☀', name: 'Clear',          sky: ['#3d7fd6', '#bfe6ff'], clouds: 0.68, cloud: '#ffffff', land: 1 },
-    overcast: { icon: '☁', name: 'Overcast',       sky: ['#66768c', '#b6c0cc'], clouds: 0.5,  cloud: '#cdd3db', land: 0.8 },
-    fog:      { icon: '≋', name: 'Foggy',          sky: ['#95a1ae', '#d6dbe0'], clouds: 0.62, cloud: '#e4e8ec', land: 0.85, fog: 0.55 },
-    windy:    { icon: '≈', name: 'Windy',          sky: ['#4a86d0', '#c4e2f7'], clouds: 0.64, cloud: '#ffffff', land: 1,
+    clear:    { icon: '☀', name: 'Clear',          sky: ['#3d7fd6', '#bfe6ff'], clouds: 0.68, cloud: '#ffffff', land: 1, sun: 1, warm: 0.45 },
+    overcast: { icon: '☁', name: 'Overcast',       sky: ['#66768c', '#b6c0cc'], clouds: 0.5,  cloud: '#cdd3db', land: 0.8, sun: 0.3, warm: 0.15 },
+    fog:      { icon: '≋', name: 'Foggy',          sky: ['#95a1ae', '#d6dbe0'], clouds: 0.62, cloud: '#e4e8ec', land: 0.85, sun: 0.35, warm: 0.12, fog: 0.55 },
+    windy:    { icon: '≈', name: 'Windy',          sky: ['#4a86d0', '#c4e2f7'], clouds: 0.64, cloud: '#ffffff', land: 1, sun: 1, warm: 0.4,
                 fall: [{ n: 34, v: [4, 18], drift: 120, sway: 5, len: 1, size: [2, 1], colors: ['#c58a3a', '#8f5a24', '#79a83f', '#d9b04a'] },
                        { n: 18, v: [0, 3], drift: 230, len: 7, color: 'rgba(255,255,255,0.35)' }] },
-    rain:     { icon: '☂', name: 'Rain',           sky: ['#4d5f77', '#9aa8b9'], clouds: 0.52, cloud: '#b3bcc8', land: 0.78, puddles: true, splash: RAIN,
+    rain:     { icon: '☂', name: 'Rain',           sky: ['#4d5f77', '#9aa8b9'], clouds: 0.52, cloud: '#b3bcc8', land: 0.78, sun: 0.12, warm: 0.1, puddles: true, splash: RAIN,
                 fall: [{ n: 80, v: [150, 210], drift: -30, len: 4, color: RAIN }] },
-    storm:    { icon: 'ϟ', name: 'Thunderstorm',   sky: ['#262d3c', '#596579'], clouds: 0.48, cloud: '#7b8495', land: 0.62, puddles: true, splash: RAIN, lightning: true,
+    storm:    { icon: 'ϟ', name: 'Thunderstorm',   sky: ['#262d3c', '#596579'], clouds: 0.48, cloud: '#7b8495', land: 0.62, sun: 0, warm: 0.06, puddles: true, splash: RAIN, lightning: true,
                 fall: [{ n: 150, v: [190, 250], drift: -60, len: 5, color: RAIN }] },
-    hail:     { icon: '☂', name: 'Hail',           sky: ['#55606f', '#a7b0bb'], clouds: 0.5,  cloud: '#c3c9d1', land: 0.8, splash: 'rgba(245,250,255,0.95)', bounce: true,
+    hail:     { icon: '☂', name: 'Hail',           sky: ['#55606f', '#a7b0bb'], clouds: 0.5,  cloud: '#c3c9d1', land: 0.8, sun: 0.15, warm: 0.1, splash: 'rgba(245,250,255,0.95)', bounce: true,
                 fall: [{ n: 70, v: [170, 230], drift: -12, len: 2, color: 'rgba(240,248,255,0.95)' },
                        { n: 30, v: [150, 200], drift: -20, len: 3, color: RAIN }] },
-    snow:     { icon: '❄', name: 'Snow',           sky: ['#8ea2bc', '#e2eaf3'], clouds: 0.56, cloud: '#f3f6fa', land: 0.92, snowy: true, prints: true,
+    snow:     { icon: '❄', name: 'Snow',           sky: ['#8ea2bc', '#e2eaf3'], clouds: 0.56, cloud: '#f3f6fa', land: 0.92, sun: 0.35, warm: 0.16, snowy: true, prints: true,
                 fall: [{ n: 120, v: [14, 24], sway: 3, len: 1, color: WHITE }] },
-    blizzard: { icon: '❄', name: 'Blizzard',       sky: ['#9aa9bb', '#dfe6ee'], clouds: 0.5,  cloud: '#eef2f6', land: 0.85, snowy: true, haze: [232, 238, 245, 0.32],
+    blizzard: { icon: '❄', name: 'Blizzard',       sky: ['#9aa9bb', '#dfe6ee'], clouds: 0.5,  cloud: '#eef2f6', land: 0.85, sun: 0.22, warm: 0.12, snowy: true, haze: [232, 238, 245, 0.32],
                 fall: [{ n: 260, v: [40, 70], drift: -150, sway: 2, len: 3, color: 'rgba(255,255,255,0.95)' },
                        { n: 80, v: [30, 60], drift: -170, sway: 2, len: 2, color: 'rgba(150,170,195,0.7)' }] },
-    ice:      { icon: '❄', name: 'Ice storm',      sky: ['#5d6f86', '#b6c4d3'], clouds: 0.52, cloud: '#c9d3de', land: 0.85, icy: true, tint: ['#bfe3f5', 0.4], glints: true, splash: 'rgba(215,240,255,0.9)',
+    ice:      { icon: '❄', name: 'Ice storm',      sky: ['#5d6f86', '#b6c4d3'], clouds: 0.52, cloud: '#c9d3de', land: 0.85, sun: 0.2, warm: 0.12, icy: true, tint: ['#bfe3f5', 0.4], glints: true, splash: 'rgba(215,240,255,0.9)',
                 fall: [{ n: 90, v: [140, 190], drift: -20, len: 3, color: 'rgba(210,235,255,0.7)' }] },
-    sand:     { icon: '≈', name: 'Sandstorm',      sky: ['#b8743a', '#e7b878'], clouds: 0.58, cloud: '#e9c493', land: 0.8, tint: ['#c9925a', 0.4], haze: [214, 150, 80, 0.3],
+    sand:     { icon: '≈', name: 'Sandstorm',      sky: ['#b8743a', '#e7b878'], clouds: 0.58, cloud: '#e9c493', land: 0.8, sun: 0.55, warm: 0.3, tint: ['#c9925a', 0.4], haze: [214, 150, 80, 0.3],
                 fall: [{ n: 200, v: [4, 16], drift: -170, sway: 3, len: 2, color: 'rgba(232,182,112,0.75)' },
                        { n: 90, v: [2, 10], drift: -200, sway: 2, len: 3, color: 'rgba(150,92,40,0.75)' }] },
-    heat:     { icon: '☀', name: 'Heat wave',      sky: ['#4f8fd8', '#ffe2a8'], clouds: 0.76, cloud: '#fff8e8', land: 1, tint: ['#c9b25a', 0.3], shimmer: true },
-    tornado:  { icon: '☁', name: 'Tornado',        sky: ['#3e4a3f', '#8c9a86'], clouds: 0.48, cloud: '#6f7a70', land: 0.7, tornado: true,
+    heat:     { icon: '☀', name: 'Heat wave',      sky: ['#4f8fd8', '#ffe2a8'], clouds: 0.76, cloud: '#fff8e8', land: 1, sun: 1.2, warm: 0.6, tint: ['#c9b25a', 0.3], shimmer: true },
+    tornado:  { icon: '☁', name: 'Tornado',        sky: ['#3e4a3f', '#8c9a86'], clouds: 0.48, cloud: '#6f7a70', land: 0.7, sun: 0.08, warm: 0.1, tornado: true,
                 fall: [{ n: 40, v: [150, 200], drift: -50, len: 4, color: RAIN },
                        { n: 16, v: [4, 14], drift: 140, sway: 6, len: 1, size: [2, 1], colors: ['#6b4a2a', '#4f5a3a'] }] },
-    meteors:  { icon: '☄', name: 'Meteor shower',  sky: ['#04071a', '#182446'], clouds: 0.82, cloud: '#252f48', land: 0.42, stars: true, meteors: true },
-    aurora:   { icon: '✦', name: 'Northern lights', sky: ['#050a1c', '#1b2948'], clouds: 0.8, cloud: '#2a3550', land: 0.42, aurora: true, stars: true }
+    meteors:  { icon: '☄', name: 'Meteor shower',  sky: ['#04071a', '#182446'], clouds: 0.82, cloud: '#252f48', land: 0.42, sun: 0.9, warm: 0.25, stars: true, meteors: true },
+    aurora:   { icon: '✦', name: 'Northern lights', sky: ['#050a1c', '#1b2948'], clouds: 0.8, cloud: '#2a3550', land: 0.42, sun: 0.8, warm: 0.2, aurora: true, stars: true }
   };
 
   // How likely each kind is in a given month (1-12).

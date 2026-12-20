@@ -396,6 +396,7 @@
     GRASS_D = WX.snowy ? rgb('#c3d0e2') : WX.icy ? rgb('#9cc3dc') : dim(C.grassDark);
     // The clear column behind the home screen's logo (css: #logo is min(380px, 50vw) wide).
     CALM = Math.ceil(Math.min(190, (window.innerWidth || 1280) * 0.25) / S) + 16;
+    BD = null;   // the sky's layers are made again for this weather (8c)
   }
   var WATER = rgb(C.water), LAVA = rgb(C.lava), LAVA_HI = rgb('#ffd23f'), LAVA_D = rgb('#b3261a');
   var BONECOL = rgb('#e8dcc0'), ROOT = rgb('#3b2414'), FLAME = rgb('#ffcf5a'), METAL = rgb('#3a3d44');
@@ -502,7 +503,7 @@
 
   /* ================= 6. Painting tiles, pixel by pixel ================= */
   var tiles = new Map();
-  var PC = [0, 0, 0], BASE = [0, 0, 0], EM = 0;
+  var PC = [0, 0, 0], BASE = [0, 0, 0], EM = 0, SEE = 0;   // SEE: this pixel is open sky, left see-through for the backdrop (8c)
   function setc(c, k) { PC[0] = c[0] * k; PC[1] = c[1] * k; PC[2] = c[2] * k; }
   function setb(k) { setc(BASE, k); }
   function mixc(a, b2, t) { PC[0] = lerp(a[0], b2[0], t); PC[1] = lerp(a[1], b2[1], t); PC[2] = lerp(a[2], b2[2], t); }
@@ -538,7 +539,7 @@
       var y = Y0 + j;
       for (i = PAD; i < PAD + TS; i++) {
         var x = X0 + i, o, b = bay(x, y);
-        k = j * TW + i; o = open[k]; EM = 0;
+        k = j * TW + i; o = open[k]; EM = 0; SEE = 0;
         if (o === SKY) skyPix(x, y, b);
         else {
           var Ld = LAY[layerIdxPx(x, Math.max(0, y))];
@@ -550,7 +551,7 @@
           else cavePix(x, y, k, open, up[k], dn[k], Ld, b, s, dn);
         }
         var q = ((j - PAD) * TS + (i - PAD)) * 4;
-        D[q] = PC[0]; D[q + 1] = PC[1]; D[q + 2] = PC[2]; D[q + 3] = 255;
+        D[q] = PC[0]; D[q + 1] = PC[1]; D[q + 2] = PC[2]; D[q + 3] = SEE ? 0 : 255;
         if (EM) {
           var c = (((j - PAD) >> 4) << 3) | ((i - PAD) >> 4);
           emit[c * 3] += EM; emit[c * 3 + 1] += x * EM; emit[c * 3 + 2] += y * EM;
@@ -620,47 +621,11 @@
         }
       }
     }
-    var hh = 4 + noise(x / 27, 2.2, 6) * 18;
-    if (y > -hh) return setc(HILL, y < -hh + 1.5 ? 1.25 : (b < 0.3 ? 0.85 : 1));
-    var mh = mountH(x);
-    if (y > -mh) {
-      if (y < -mh + 3 && mh > 44) return setc(CAP, 1);
-      return setc(MOUNT, mountH(x + 1) > mh ? 1.1 : 0.85);
-    }
-    if (WX.stars && y < -60 && hash(x, y, 404) < 0.006) return setc(WHITE, 0.55 + hash(x, y, 405) * 0.45);
-    var t = clamp((y + 210) / 210, 0, 1), qt = Math.floor(t * 7 + b - 0.5) / 7;
-    mixc(SKY0, SKY1, clamp(qt, 0, 1));
-    if (y < -66 && y > -214) cloudPix(x, y);
+    // Everything else above ground is sky: the backdrop's layers show through (section 8c).
+    SEE = 1;
   }
-  /*
-    Clouds: a few soft puffs in three bands, each a flat-bottomed clump of three
-    ovals with a dithered edge. None in the column behind the logo (CALM), so
-    the logo sits on clear sky. Overcast weather fills more cells, never all.
-  */
-  var CLOUD_BANDS = [[-92, 0], [-138, 23], [-186, 47]], CLOUD_W = 76, CALM = 90;
-  function cloudPix(x, y) {
-    var P = clamp((0.86 - CLOUDS) * 1.4, 0.1, 0.42);
-    for (var j = 0; j < CLOUD_BANDS.length; j++) {
-      var cy0 = CLOUD_BANDS[j][0], off = CLOUD_BANDS[j][1];
-      if (Math.abs(y - cy0) > 12) continue;
-      var c = Math.floor((x + off) / CLOUD_W);
-      for (var n = c - 1; n <= c + 1; n++) {
-        if (hash(n, j, 91) >= P) continue;
-        var w = 13 + Math.floor(hash(n, j, 92) * 12), h = 4 + Math.floor(hash(n, j, 93) * 3);
-        var cx = n * CLOUD_W - off + 18 + Math.floor(hash(n, j, 94) * (CLOUD_W - 36)), cy = cy0 + Math.floor((hash(n, j, 95) - 0.5) * 8);
-        if (Math.abs(cx) - w * 1.5 < CALM) continue;
-        var dy = y - cy;
-        if (dy > h * 0.55) continue;                                    // flat bottom
-        var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
-        if (e >= 1) continue;
-        var k = dy > 1 ? 0.92 : dy < -h * 0.4 ? 1.03 : 1;              // shaded underside, bright top
-        if (e < 0.6) { PC[0] = lerp(PC[0], CLOUD[0] * k, 0.9); PC[1] = lerp(PC[1], CLOUD[1] * k, 0.9); PC[2] = lerp(PC[2], CLOUD[2] * k, 0.9); }
-        else if ((x + y) & 1) { PC[0] = lerp(PC[0], CLOUD[0], 0.55); PC[1] = lerp(PC[1], CLOUD[1], 0.55); PC[2] = lerp(PC[2], CLOUD[2], 0.55); }
-        else { PC[0] = lerp(PC[0], CLOUD[0], 0.25); PC[1] = lerp(PC[1], CLOUD[1], 0.25); PC[2] = lerp(PC[2], CLOUD[2], 0.25); }
-        return;
-      }
-    }
-  }
+  // The column kept clear behind the home screen's logo (set with the weather, used by the cloud layers).
+  var CALM = 90;
   function oval(dx, dy, rx, ry) { return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry); }
 
   function rockPix(x, y, k, open, Ld, b, s, tile) {
@@ -1041,7 +1006,7 @@
     // Coming from the menu: same miners in the same cages, and the camera glides from where it was.
     if (fromHome) {
       if (!local) match.players[1].look = home.m.players[1].look;
-      match.blend = { from: homeCamY, at: performance.now(), dur: 900 };
+      match.blend = { from: homeCamY, at: performance.now(), dur: 900, home: true };
     }
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
     // During the countdown the cages lower themselves below the grass, ready to dig.
@@ -2333,9 +2298,10 @@
     g.imageSmoothingEnabled = false;
     g.fillStyle = '#07040c'; g.fillRect(0, 0, PW, PH);
     ox.setTransform(DPR, 0, 0, DPR, 0, 0); ox.clearRect(0, 0, VW, VH);
+    if (!atHome) PAR = null;   // parallax is for the home screen only
+    drawBackdrop(g, t);
     var vis = drawTiles(g);
     var P = match.players;
-    if (WX.aurora) drawAurora(g, REDUCED ? 0 : t);
     P.forEach(function (p) { drawHeadgear(g, p); });
     drawSparkles(g, vis, t);
     drawRoamers(g, vis, t);
@@ -2347,7 +2313,8 @@
     drawWeather(g, t);
     drawLighting(g, vis, t);
     drawSpeed(g, dt);
-    if (atHome) return;
+    if (atHome) return vis;
+    if (match.blend && match.blend.home) drawHomeDeco(g, 1 - clamp((now - match.blend.at) / match.blend.dur, 0, 1), vis);   // fading as the camera glides down
     P.forEach(function (p) { drawNameTag(g, p); });
     drawPops(g);
     P.forEach(function (p) { drawOffscreen(g, p); });
@@ -2403,8 +2370,10 @@
         m.players.forEach(function (p) { p.s = lerp(p.rise0, 0, e); p.vel = 0; });
         if (k >= 1) { makeHome(true, true); match = home.m; m = home.m; camY = homeCam(); }
       } else camY = homeCam();
+      if (PARALLAX) { parallax(dt); camX -= PAR[5][0]; camY -= PAR[5][1]; } else PAR = null;
       updateEffects(dt);
-      draw(m.t, now, dt, true);
+      var vis = draw(m.t, now, dt, true);
+      drawHomeDeco(pc, R ? clamp((now - R.at) / R.dur, 0, 1) : 1, vis);
       drawGlow(dt);
       if (fade) {
         var fk = clamp((now - fade.at) / fade.dur, 0, 1);
@@ -2431,6 +2400,282 @@
     }
   }
   makeHome(false);
+
+  /* ================= 8c. Depth: the sky in layers, parallax, and the home screen's underground ================= */
+  /*
+    The sky is drawn behind the tiles in layers, far to near: the sky itself with
+    its sun (or moon), small hazy clouds by the horizon, pale far mountains,
+    bigger crisper clouds up high, then darker near hills. The tiles keep only
+    what's nearest (trees, sheds, headframes, the ground) and leave the sky
+    see-through. A match shows the same sky.
+    At home the layers shift a little with the mouse (parallax), and the
+    underground gets three depth bands, a few cave pockets, daylight down the
+    shafts, a glow on the deeper ores, and dark rock and timber at the screen
+    edges. Those home-only touches fade out as the camera glides into a match.
+    It's all scenery: nothing here touches the game.
+  */
+  var BD = null, HD = null, PAR = null, par = { x: 0, y: 0, tx: 0, ty: 0 };
+  var PARALLAX = !REDUCED && !(window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches);
+  // How far each layer may move, in screen pixels: sky, far clouds, mountains, near clouds, hills, the world, the frame.
+  var PAR_PX = [1, 1.5, 2, 3, 4, 5, 6];
+  if (PARALLAX) {
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      par.tx = clamp(e.clientX / (VW || 1) * 2 - 1, -1, 1); par.ty = clamp(e.clientY / (VH || 1) * 2 - 1, -1, 1);
+    });
+    document.addEventListener('mouseleave', function () { par.tx = 0; par.ty = 0; });
+  }
+  function parallax(dt) {
+    var k = Math.min(1, dt * 4);
+    par.x += (par.tx - par.x) * k; par.y += (par.ty - par.y) * k;
+    PAR = PAR_PX.map(function (px) { return [-Math.round(par.x * px / S), -Math.round(par.y * px * 0.6 / S)]; });
+  }
+  // A layer's offset from the world (layer 5), which the camera already carries.
+  function lo(i) { return PAR ? [PAR[i][0] - PAR[5][0], PAR[i][1] - PAR[5][1]] : [0, 0]; }
+  function mix3(a, b2, t) { return [lerp(a[0], b2[0], t), lerp(a[1], b2[1], t), lerp(a[2], b2[2], t)]; }
+  function canvasOf(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+  // ---- The sky's layers, made once per weather and screen size ----
+  function buildBackdrop() {
+    var W = PW + 24, H = PH + 16, XL = -Math.ceil(PW / 2) - 12, YT = -PH;   // column 0 is world x XL, row 0 is world y YT
+    var night = !!WX.stars, warm = WX.warm == null ? 0.3 : WX.warm, sunK = WX.sun == null ? 1 : WX.sun;
+    var WARM = night ? [70, 86, 140] : [255, 222, 176];
+    function skyAt(y) {   // the sky's colour at world height y: a soft gradient, warmer by the horizon
+      var c = mix3(SKY0, SKY1, Math.pow(clamp((y + 210) / 210, 0, 1), 0.85)), u = clamp((y + 150) / 150, 0, 1);
+      return mix3(c, WARM, Math.pow(u, 1.6) * warm);
+    }
+    var HOR = skyAt(0);
+    function put(d, x, y, c, a) {
+      var i = x - XL, j = y - YT; if (i < 0 || i >= W || j < 0 || j >= H) return;
+      var q = (j * W + i) * 4; d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; d[q + 3] = a;
+    }
+    function layer(paint) { var c = canvasOf(W, H), g2 = c.getContext('2d'), im = g2.createImageData(W, H); paint(im.data); g2.putImageData(im, 0, 0); return c; }
+
+    // 0. The sky, with stars at night.
+    var sky = layer(function (d) {
+      for (var y = YT; y < YT + H; y++) {
+        var c = skyAt(Math.min(y, 0));
+        for (var x = XL; x < XL + W; x++) {
+          var st = night && y < -60 && hash(x, y, 404) < 0.006 ? 0.55 + hash(x, y, 405) * 0.45 : 0;
+          put(d, x, y, st ? mix3(c, WHITE, st) : c, 255);
+        }
+      }
+    });
+    // The sun (the moon at night), low in the sky to one side of the logo, with a faint glow.
+    if (sunK > 0.02) {
+      var sg = sky.getContext('2d'), side = hash(world.seed, 3, 17) < 0.5 ? -1 : 1;
+      var sx = side * Math.min(CALM + 36, PW / 2 - 18), sy = Math.abs(sx) < CALM + 8 ? -74 : -104, R = night ? 5 : 7;
+      var cx = sx - XL, cy = sy - YT, gc = night ? '200,214,255' : '255,236,190', gr = sg.createRadialGradient(cx, cy, 0, cx, cy, R * 9);
+      gr.addColorStop(0, 'rgba(' + gc + ',' + (0.42 * Math.min(1, sunK)).toFixed(3) + ')');
+      gr.addColorStop(0.35, 'rgba(' + gc + ',' + (0.15 * Math.min(1, sunK)).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(' + gc + ',0)');
+      sg.fillStyle = gr; sg.fillRect(cx - R * 9, cy - R * 9, R * 18, R * 18);
+      for (var dy = -R; dy <= R; dy++) for (var dx = -R; dx <= R; dx++) {
+        if (dx * dx + dy * dy > R * R + R * 0.6) continue;
+        if (night && (dx - 3) * (dx - 3) + (dy + 1) * (dy + 1) <= R * R * 0.75) continue;   // the moon is a crescent
+        sg.fillStyle = night ? 'rgba(238,242,255,.95)' : 'rgba(255,248,224,' + Math.min(1, 0.35 + sunK * 0.65).toFixed(2) + ')';
+        sg.fillRect(cx + dx, cy + dy, 1, 1);
+      }
+    }
+
+    // 1 and 3. Clouds: flat-bottomed clumps of three ovals with a dithered edge, never behind the logo (CALM).
+    function clouds(bands, P, wr, hr, haze, crisp) {
+      var col = mix3(CLOUD, HOR, haze);
+      return layer(function (d) {
+        bands.forEach(function (bd) {
+          var cy0 = bd[0], off = bd[1], cw = bd[2], salt = bd[3];
+          for (var n = Math.floor((XL + off) / cw) - 1; n <= Math.floor((XL + W + off) / cw) + 1; n++) {
+            if (hash(n, salt, 91) >= P) continue;
+            var w = wr[0] + Math.floor(hash(n, salt, 92) * wr[1]), h = hr[0] + Math.floor(hash(n, salt, 93) * hr[1]);
+            var cx = n * cw - off + Math.floor(cw * 0.2 + hash(n, salt, 94) * cw * 0.6), cy = cy0 + Math.floor((hash(n, salt, 95) - 0.5) * 8);
+            if (Math.abs(cx) - w * 1.5 < CALM) continue;
+            for (var y = cy - h - 2; y <= cy + h; y++) for (var x = cx - w * 2; x <= cx + w * 2; x++) {
+              var dy = y - cy; if (dy > h * 0.55) continue;   // flat bottom
+              var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
+              if (e >= 1) continue;
+              var a, k = 1;
+              if (e < 0.6) { a = crisp ? 0.96 : 0.5; if (crisp) k = dy > 1 ? 0.88 : dy < -h * 0.4 ? 1.04 : 1; }   // shaded underside, bright top
+              else a = ((x + y) & 1) ? (crisp ? 0.6 : 0.3) : (crisp ? 0.25 : 0.12);
+              var i = x - XL, j = y - YT; if (i < 0 || i >= W || j < 0 || j >= H || d[(j * W + i) * 4 + 3] >= a * 255) continue;
+              put(d, x, y, [Math.min(255, col[0] * k), Math.min(255, col[1] * k), Math.min(255, col[2] * k)], a * 255);
+            }
+          }
+        });
+      });
+    }
+    var farClouds = clouds([[-76, 0, 44, 1], [-98, 19, 52, 2]], clamp((0.9 - CLOUDS) * 1.6, 0.15, 0.55), [5, 7], [2, 2], 0.45, false);
+    var nearClouds = clouds([[-142, 23, 112, 3], [-190, 47, 124, 4]], clamp((0.86 - CLOUDS) * 1.4, 0.12, 0.45), [20, 18], [6, 4], 0, true);
+
+    // 2. Far mountains: pale blue-grey, fading into the haze toward their feet.
+    var FAR = mix3(MOUNT, [138, 152, 176], 0.55), CAPC = mix3(CAP, [190, 202, 222], 0.3);
+    var mountains = layer(function (d) {
+      for (var x = XL; x < XL + W; x++) {
+        var mh = mountH(x), lit = mountH(x + 1) > mh ? 1.06 : 0.94;
+        for (var y = Math.ceil(-mh); y < YT + H; y++) {
+          var up = clamp(-y / mh, 0, 1), base = y < -mh + 3 && mh > 44 ? CAPC : FAR;
+          put(d, x, y, mix3([base[0] * lit, base[1] * lit, base[2] * lit], skyAt(Math.min(y, 0)), 0.38 + (1 - up) * 0.32), 255);
+        }
+      }
+    });
+
+    // 4. Near hills: darker and richer, with a few small pines along the top.
+    var hc = HILL, m = (hc[0] + hc[1] + hc[2]) / 3, NEAR = mix3([m + (hc[0] - m) * 1.25, m + (hc[1] - m) * 1.25, m + (hc[2] - m) * 1.25], HOR, 0.1);
+    NEAR = [NEAR[0] * 0.86, NEAR[1] * 0.86, NEAR[2] * 0.86];
+    function nh(x) { return 9 + noise(x / 34, 4.1, 6) * 22 + (noise(x / 11, 1.3, 6) - 0.5) * 4; }
+    var hills = layer(function (d) {
+      var x, y;
+      for (x = XL; x < XL + W; x++) {
+        var h = nh(x);
+        for (y = Math.ceil(-h); y < YT + H; y++) {
+          var k = y < -h + 1.5 ? 1.18 : (hash(x, y, 7) < 0.5 ? 1 : 0.93) * (1 - Math.min(0.15, (y + h) / 80));
+          put(d, x, y, [Math.min(255, NEAR[0] * k), Math.min(255, NEAR[1] * k), Math.min(255, NEAR[2] * k)], 255);
+        }
+      }
+      var TREE = mix3([PINE[0] * 0.75, PINE[1] * 0.75, PINE[2] * 0.75], HOR, 0.15);
+      for (var tg = Math.floor(XL / 7); tg <= Math.ceil((XL + W) / 7); tg++) {
+        if (hash(tg, 9, 33) > 0.35) continue;
+        var tcx = tg * 7 + 3, th = 3 + Math.floor(hash(tg, 10, 33) * 4), base = Math.round(-nh(tcx)) + 1;
+        for (var ty = 0; ty < th; ty++) { var half = Math.floor(ty * 0.45); for (x = tcx - half; x <= tcx + half; x++) put(d, x, base - th + ty, TREE, 255); }
+      }
+    });
+    return { pw: PW, ph: PH, xl: XL, yt: YT, top: 'rgb(' + SKY0.map(Math.round).join(',') + ')', layers: [sky, farClouds, mountains, nearClouds, hills] };
+  }
+  // Drawn first, behind the tiles, whenever any sky is on screen.
+  function drawBackdrop(g, t) {
+    if (camY > 16) return;
+    if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
+    if (camY < BD.yt + 4) { g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); }
+    for (var i = 0; i < 5; i++) {
+      var o = lo(i);
+      g.drawImage(BD.layers[i], BD.xl - camX + o[0], BD.yt - camY + o[1]);
+      if (i === 1 && WX.aurora) drawAurora(g, REDUCED ? 0 : t);   // the aurora hangs in front of the far clouds, behind the mountains
+    }
+  }
+
+  // ---- The home screen's underground and frame, made once per world and screen size ----
+  function glowSprite(rgb3) {
+    var c = canvasOf(32, 32), g2 = c.getContext('2d'), gr = g2.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(' + rgb3 + ',.55)'); gr.addColorStop(0.4, 'rgba(' + rgb3 + ',.18)'); gr.addColorStop(1, 'rgba(' + rgb3 + ',0)');
+    g2.fillStyle = gr; g2.fillRect(0, 0, 32, 32); return c;
+  }
+  var GLOW_ORE = glowSprite('255,196,120'), GLOW_GEM = glowSprite('170,150,255');
+  function buildHomeDeco() {
+    var cy = homeCam(), cx = -Math.floor(PW / 2), D = PH + cy;   // D: how deep the underground goes on screen at home
+    // Where the menu buttons sit, in world pixels: kept calm (no pockets or glows behind them).
+    var el = document.getElementById('home-menu'), r = el && el.getBoundingClientRect();
+    var menu = r && r.width ? { x0: r.left / S + cx - 6, x1: r.right / S + cx + 6, y0: r.top / S + cy - 6 } : { x0: -170, x1: 170, y0: Math.round(D * 0.25) };
+    var b1 = Math.round(D * 0.3), b2 = Math.round(D * 0.62);
+
+    // A few cave pockets in solid rock, out from behind the menu: a dark back wall and a lighter rim.
+    var W = PW + 24, H = D + 24, XL = cx - 12, pk = canvasOf(W, H), pg = pk.getContext('2d'), im = pg.createImageData(W, H), d = im.data;
+    var tun = [], band, si;
+    for (band = 0; band <= Math.ceil(H / BAND) + 1; band++) for (si = 0; si < 2; si++) { var tn = sideTunnel(si, band); if (tn) tun.push(tn); }
+    function rock(x, y) { return openType(x, y, { items: tun, hit: -1 }) === ROCK; }
+    function px4(x, y, c, a) {
+      var i = x - XL; if (i < 0 || i >= W || y < 0 || y >= H) return;
+      var q = (y * W + i) * 4; d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; d[q + 3] = a * 255;
+    }
+    var made = 0, sd = world.seed;
+    [-1, 1].forEach(function (side) {
+      [b1 * 0.55, (b1 + b2) / 2, (b2 + D) / 2].forEach(function (yc, n) {
+        if (made >= 4) return;
+        for (var a = 0; a < 8; a++) {
+          var rx = 9 + Math.floor(hash(n, a, sd + side) * 9), ry = Math.round(rx * 0.5);
+          var x = side * Math.round(60 + hash(a, n, sd + 7 + side) * Math.max(0, PW / 2 - 66 - rx));
+          var y = Math.round(yc + (hash(n, a, sd + 9 + side) - 0.5) * 16), ok = y - ry >= 10;
+          if (ok && x + rx > menu.x0 && x - rx < menu.x1 && y + ry > menu.y0) ok = false;
+          for (var yy = y - ry - 3; ok && yy <= y + ry + 3; yy += 2) for (var xx = x - rx - 3; xx <= x + rx + 3; xx += 2) if (!rock(xx, yy)) { ok = false; break; }
+          if (!ok) continue;
+          for (yy = y - ry - 1; yy <= y + ry + 1; yy++) for (xx = x - rx - 1; xx <= x + rx + 1; xx++) {
+            var dx = xx - x, dy = yy - y, e = oval(dx, dy, rx, ry) + (noise(xx / 4, yy / 4, 31) - 0.5) * 0.35;
+            if (e >= 1) continue;
+            if (e > 0.74) px4(xx, yy, [255, 236, 206], dy > 0 ? 0.2 : 0.09);                       // the rim catches the light, the lower lip most
+            else if (hash(xx, yy, 32) < 0.04) px4(xx, yy, [40, 30, 44], 0.75);                    // a few specks on the far wall
+            else px4(xx, yy, [12, 7, 16], dy < 0 && e > 0.45 ? 0.9 : 0.74 - (dy / ry) * 0.08);    // the back wall, darkest under the top edge
+          }
+          made++; break;
+        }
+      });
+    });
+    pg.putImageData(im, 0, 0);
+
+    // The frame: a dark rocky cliff on the left and a mine timber on the right, cut off by the screen edges.
+    var FW = PW + 12, FH = PH + 12, fr = canvasOf(FW, FH), fg = fr.getContext('2d'), fi = fg.createImageData(FW, FH), fd = fi.data, sc = clamp(PW / 520, 0.55, 1);
+    function fp(x, y, c) { if (x < 0 || x >= FW || y < 0 || y >= FH) return; var q = (y * FW + x) * 4; fd[q] = c[0]; fd[q + 1] = c[1]; fd[q + 2] = c[2]; fd[q + 3] = 255; }
+    var x, y;
+    for (y = 0; y < FH; y++) {
+      var ys = Math.floor(y / 3) * 3;   // ledges, three pixels tall
+      var w = Math.round((10 + noise(ys / 26, 0.5, 41) * 14 + Math.max(0, y - FH * 0.7) * 0.12) * sc) + 6;
+      for (x = 0; x < w; x++) fp(x, y, x === w - 1 ? [42, 34, 50] : x === w - 2 ? [27, 21, 32] : hash(x, ys, 42) < 0.08 ? [23, 18, 28] : [14, 10, 18]);
+    }
+    var pw = Math.round(14 * sc) + 6, px0 = FW - pw, beam = Math.round(8 * sc) + 6;
+    for (y = 0; y < FH; y++) for (x = px0; x < FW; x++) fp(x, y, x === px0 ? [44, 30, 20] : (x - px0) % 3 === 2 ? [18, 11, 7] : [26, 17, 11]);     // the post
+    for (y = 0; y < beam; y++) for (x = px0 - Math.round(34 * sc); x < px0; x++) fp(x, y, y === beam - 1 ? [44, 30, 20] : y % 3 === 2 ? [18, 11, 7] : [26, 17, 11]);   // the cap beam
+    // A short brace low on the post, clear of the top bar's buttons.
+    var bx0 = px0, by0 = beam + Math.round(64 * sc), bx1 = px0 - Math.round(22 * sc), by1 = beam + Math.round(26 * sc), steps = Math.max(bx0 - bx1, by0 - by1);
+    for (var k = 0; k <= steps; k++) {
+      var bx = Math.round(lerp(bx0, bx1, k / steps)), by = Math.round(lerp(by0, by1, k / steps));
+      for (var t2 = 0; t2 < 6; t2++) fp(bx + t2, by, t2 === 0 ? [44, 30, 20] : t2 === 3 ? [18, 11, 7] : [26, 17, 11]);
+    }
+    for (y = by1 - 4; y <= by1; y++) for (x = bx1 - 1; x < px0; x++) fp(x, y, y === by1 - 4 ? [44, 30, 20] : [24, 16, 10]);   // a cross-piece from the brace to the post
+    fg.putImageData(fi, 0, 0);
+
+    return { pw: PW, ph: PH, seed: world.seed, xl: XL, pockets: pk, frame: fr, menu: menu, b1: b1, b2: b2,
+      beam: Math.max(24, Math.min(Math.round(D * 0.45), Math.round(menu.y0) + 8)) };
+  }
+  // The home screen's underground touches, a = how much (they fade as a match begins).
+  function drawHomeDeco(g, a, vis) {
+    if (a <= 0.01) return;
+    if (!HD || HD.pw !== PW || HD.ph !== PH || HD.seed !== world.seed) HD = buildHomeDeco();
+    var top = -camY;   // the grass line on screen
+    g.globalAlpha = a; g.drawImage(HD.pockets, HD.xl - camX, top); g.globalAlpha = 1;
+    // Daylight (moonlight at night) down the two shafts, fading as it goes deeper.
+    var night = !!WX.stars, lite = night ? 0.5 : 0.35 + Math.min(1, WX.sun == null ? 1 : WX.sun) * 0.65, lc = night ? '180,198,255' : '255,238,196';
+    g.globalCompositeOperation = 'lighter';
+    SHAFT_X.forEach(function (sx) {
+      var x0 = sx - camX, y0 = top, y1 = top + HD.beam;
+      for (var l = 0; l < 3; l++) {
+        var w = SHW - 2 - l * 3, gr = g.createLinearGradient(0, y0, 0, y1);
+        gr.addColorStop(0, 'rgba(' + lc + ',' + (0.13 * lite * a).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + lc + ',0)');
+        g.fillStyle = gr; g.beginPath();
+        g.moveTo(x0 - w, y0); g.lineTo(x0 + w, y0); g.lineTo(x0 + w + 3, y1); g.lineTo(x0 - w - 3, y1); g.closePath(); g.fill();
+      }
+    });
+    // Three depth bands, each darker and cooler: brown dirt, grey stone, blue-purple crystal rock, with a soft fog line between.
+    var y1b = top + HD.b1, y2b = top + HD.b2;
+    function band(op, col, from, alpha, fade) {
+      var gr = g.createLinearGradient(0, from - fade, 0, from + fade);
+      gr.addColorStop(0, 'rgba(' + col + ',0)'); gr.addColorStop(1, 'rgba(' + col + ',' + (alpha * a).toFixed(3) + ')');
+      g.globalCompositeOperation = op; g.fillStyle = gr; g.fillRect(0, from - fade, PW, PH - from + fade);
+    }
+    band('multiply', '238,218,196', top + 5, 1, 2);
+    band('saturation', '128,128,128', y1b, 0.7, 8);
+    band('multiply', '186,188,202', y1b, 1, 8);
+    band('color', '84,70,170', y2b, 0.5, 10);
+    band('multiply', '150,140,196', y2b, 1, 10);
+    g.globalCompositeOperation = 'screen';
+    [y1b, y2b].forEach(function (yf) {
+      var gr = g.createLinearGradient(0, yf - 9, 0, yf + 9);
+      gr.addColorStop(0, 'rgba(160,150,185,0)'); gr.addColorStop(0.5, 'rgba(160,150,185,' + (0.16 * a).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(160,150,185,0)');
+      g.fillStyle = gr; g.fillRect(0, yf - 9, PW, 18);
+    });
+    g.globalCompositeOperation = 'source-over';
+    // A faint glow on the ores and crystals in the lower bands (not behind the menu), on the smooth overlay.
+    var n = 0, M = HD.menu, gs = 12 * S;
+    vis.forEach(function (tile) {
+      for (var k = 0; k < tile.spark.length && n < 70; k += 2) {
+        var x = tile.spark[k], y = tile.spark[k + 1];
+        if (y < HD.b1 || (x > M.x0 && x < M.x1 && y > M.y0)) continue;
+        var sx = (x - camX + 0.5) * S, sy = (y - camY + 0.5) * S;
+        if (sx < -gs || sy < -gs || sx > VW + gs || sy > VH + gs) continue;
+        ox.globalAlpha = 0.6 * a; ox.drawImage(y > HD.b2 ? GLOW_GEM : GLOW_ORE, sx - gs / 2, sy - gs / 2, gs, gs); n++;
+      }
+    });
+    ox.globalAlpha = 1;
+    // The frame at the screen edges, nearest of all.
+    var o = PAR ? PAR[6] : [0, 0];
+    g.globalAlpha = a; g.drawImage(HD.frame, -6 + o[0], -6 + o[1]); g.globalAlpha = 1;
+  }
   // The edges of the screen pulse red as the tunnel is about to go.
   function drawDanger(t) {
     var r = match.round, v = viewer(), d = r && !r.reveal ? v.danger || 0 : 0;
