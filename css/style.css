@@ -83,15 +83,9 @@ button.chip:hover, .topbar .account .small:hover { background: rgba(40, 28, 18, 
 .topbar .wallet .ore { background: none; padding: 0 3px; font-size: 13px; }
 .tb-btn svg { width: 14px; height: 14px; display: block; flex: none; }
 .wx-chip .wx-ic { font-size: 14px; line-height: 1; color: #e6f1ff; }
-.wx-chip .caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 4px solid currentColor; opacity: .75; }
-.wx-chip[aria-expanded="true"] .caret { transform: rotate(180deg); }
-/* The weather picker (js/game.js): every kind, two columns, the current one ticked */
-.wx-pick { position: relative; }
-.profile-menu.wx-menu { left: auto; right: 2px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; min-width: 300px; }
-.profile-menu.wx-menu .wx-head { grid-column: 1 / -1; padding: 6px 10px 4px; font: 10px/14px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: #cbbfdc; }
-.profile-menu.wx-menu button { justify-content: flex-start; gap: 9px; white-space: nowrap; font-size: 13px; }
-.profile-menu.wx-menu .wx-ic { width: 16px; text-align: center; font-size: 14px; color: #e6f1ff; }
-.profile-menu.wx-menu button[aria-checked="true"] { color: #ffd23f; background: rgba(255, 210, 63, .1); box-shadow: inset 2px 0 0 #ffd23f; }
+.wx-chip .wx-go { width: 12px; height: 12px; display: block; flex: none; opacity: .75; transition: transform .4s ease; }
+.wx-chip:hover .wx-go { opacity: 1; transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .wx-chip .wx-go { transition: none; } }
 .icon-btn { justify-content: center; width: 30px; padding: 0; }
 .icon-btn svg { width: 16px; height: 16px; display: block; }
 .icon-btn .x { display: none; fill: #ff6a50; }
@@ -266,8 +260,6 @@ svg.ic { image-rendering: pixelated; flex: none; }
   .home-shade { height: 64vh; background: radial-gradient(ellipse 95% 60% at 50% 78%, rgba(8, 4, 12, .8) 0%, rgba(8, 4, 12, .5) 50%, rgba(8, 4, 12, 0) 85%); }
   .topbar .acct-name { max-width: 9ch; }
   .wx-chip .wx-name, .tb-label { display: none; }
-  .profile-menu.wx-menu { min-width: 250px; }
-  .profile-menu.wx-menu button { font-size: 12px; padding: 6px 8px; }
   .tb-btn { width: 30px; justify-content: center; padding: 0; }
   .daily-status { font-size: 10px; }
   .choices { grid-template-columns: 1fr; }

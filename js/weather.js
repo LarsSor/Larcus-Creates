@@ -8,7 +8,9 @@
   The weather is new each time someone opens MINED: picked at random when the
   page loads (never the same as their last visit). Coming back up to the
   surface after a match brings new weather too (reroll), unless the player
-  picked the weather themselves from the chip's menu (choose).
+  changed it themselves with the weather button (shuffle + choose).
+  Meteor showers and northern lights only show at night: the sky's own clock
+  (js/game.js, 8e) runs day and night whatever the weather.
   The season decides what's possible (no thunderstorms in January, no snow in
   July).
 */
@@ -124,6 +126,18 @@
     return visit;
   }
 
+  // The weather button: the next weather, at random, going through every kind once before any comes round again.
+  var bag = [];
+  function shuffle() {
+    if (!bag.length) {
+      bag = Object.keys(KINDS);
+      for (var i = bag.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+      if (bag[bag.length - 1] === visit.key) bag.unshift(bag.pop());   // (never the one already showing)
+    }
+    var k = bag.pop();
+    return k === visit.key ? shuffle() : k;
+  }
+
   window.MinedDay = {
     zone: ZONE,
     today: function () { return eastern().day; },
@@ -137,6 +151,7 @@
       try { localStorage.setItem(KEY, key); } catch (e) { /* private mode */ }
       return visit;
     },
+    shuffle: shuffle,
     pick: pick,
     kinds: KINDS
   };
