@@ -2305,6 +2305,7 @@
     wxStep(now);                      // how far a change of weather has got (8e)
     drawBackdrop(g, t, AT);
     var vis = drawTiles(g);
+    drawGrass(g);
     drawGrassChange(g);
     drawTrees(g);
     var P = match.players;
@@ -2661,7 +2662,7 @@
     if (WXT) snapshot(true);
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
     var from = BD, before = WX;
-    MinedDay.choose(key); applyWeather(); tiles.clear(); weatherLine();
+    MinedDay.choose(key); applyWeather(); weatherLine();   // (no repainting the ground: the grass is its own strip, drawGrass)
     WXT = { bd: from, wx: before, at: performance.now(), dur: REDUCED ? 500 : 2000, still: REDUCED };
     var wasWet = !!(before.puddles || before.key === 'hail' || before.key === 'ice');
     RAINBOW = !REDUCED && wasWet && !WX.fall && !WX.stars && (WX.sun || 0) >= 0.9 ? { at: WXT.at + WXT.dur * 0.45 } : null;
@@ -3403,6 +3404,38 @@
       vis.push(tile);
     }
     return vis;
+  }
+
+  // The grass along the top, in this weather's colours, painted over the tiles. The tiles have grass of their own,
+  // in whatever weather they were painted in, so a change of weather only has to make this thin strip again
+  // (a millisecond or two) instead of repainting every tile on screen, which held the change up.
+  var GS = null;
+  function drawGrass(g) {
+    if (camY > 12 || camY + PH < -10) return;
+    var x0 = -Math.floor(PW / 2) - 16, w = PW + 32, key = world.seed + '|' + GRASS.join() + '|' + GRASS_D.join() + '|' + w;
+    if (!GS || GS.key !== key) GS = buildGrass(x0, w, key);
+    g.drawImage(GS.c, GS.x0 - camX, GS.y0 - camY);
+  }
+  function buildGrass(x0, w, key) {
+    var y0 = -8, h = 20, c = canvasOf(w, h), g2 = c.getContext('2d'), im = g2.createImageData(w, h), d = im.data;
+    var cx = { items: [], hit: -1 }, band, si;
+    for (band = Math.floor((y0 - 30) / BAND); band <= Math.floor((y0 + h + 30) / BAND); band++)
+      for (si = 0; si < 2; si++) { var tn = sideTunnel(si, band); if (tn) cx.items.push(tn); }
+    for (var i = 0; i < w; i++) {
+      var x = x0 + i, gy = groundY(x);
+      for (var dd = 0; dd < 3; dd++) {   // the same pixels, and colours, as the tiles' grass (rockPix)
+        var y = gy + dd, b = bay(x, y), col, k;
+        if (y >= 30 || y < y0 || y >= y0 + h) continue;
+        if (dd < 2) { col = b < 0.5 ? GRASS : GRASS_D; k = dd === 0 ? 1.15 : 1; }
+        else if (b < 0.5) { col = GRASS_D; k = 0.75; }
+        else continue;
+        cx.hit = -1; if (openType(x, y, cx) !== ROCK) continue;
+        var q = ((y - y0) * w + i) * 4;
+        d[q] = col[0] * k; d[q + 1] = col[1] * k; d[q + 2] = col[2] * k; d[q + 3] = 255;
+      }
+    }
+    g2.putImageData(im, 0, 0);
+    return { c: c, x0: x0, y0: y0, key: key };
   }
 
   function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
