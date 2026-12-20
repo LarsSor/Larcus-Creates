@@ -37,6 +37,7 @@
     land: how bright the hills and grass are; tint: blend the land toward a colour.
     fall: layers of things falling or blowing past (n per 300 px of screen,
     v = fall speed range, drift = sideways speed, sway, len = streak length).
+    Layers are drawn in order, so put far (small, faint) ones first. gusts: wind that comes and goes.
     The rest switch effects on. It's all scenery: the weather never changes the game.
   */
   var RAIN = 'rgba(190,210,235,0.55)', WHITE = 'rgba(255,255,255,0.9)';
@@ -44,21 +45,24 @@
     clear:    { icon: '☀', name: 'Clear',          sky: ['#3d7fd6', '#bfe6ff'], clouds: 0.68, cloud: '#ffffff', land: 1, sun: 1, warm: 0.45 },
     overcast: { icon: '☁', name: 'Overcast',       sky: ['#66768c', '#b6c0cc'], clouds: 0.5,  cloud: '#cdd3db', land: 0.8, sun: 0.3, warm: 0.15 },
     fog:      { icon: '≋', name: 'Foggy',          sky: ['#95a1ae', '#d6dbe0'], clouds: 0.62, cloud: '#e4e8ec', land: 0.85, sun: 0.35, warm: 0.12, fog: 0.55 },
-    windy:    { icon: '≈', name: 'Windy',          sky: ['#4a86d0', '#c4e2f7'], clouds: 0.64, cloud: '#ffffff', land: 1, sun: 1, warm: 0.4,
+    windy:    { icon: '≈', name: 'Windy',          sky: ['#4a86d0', '#c4e2f7'], clouds: 0.64, cloud: '#ffffff', land: 1, sun: 1, warm: 0.4, gusts: true,
                 fall: [{ n: 34, v: [4, 18], drift: 120, sway: 5, len: 1, size: [2, 1], colors: ['#c58a3a', '#8f5a24', '#79a83f', '#d9b04a'] },
                        { n: 18, v: [0, 3], drift: 230, len: 7, color: 'rgba(255,255,255,0.35)' }] },
-    rain:     { icon: '☂', name: 'Rain',           sky: ['#4d5f77', '#9aa8b9'], clouds: 0.52, cloud: '#b3bcc8', land: 0.78, sun: 0.12, warm: 0.1, puddles: true, splash: RAIN,
-                fall: [{ n: 80, v: [150, 210], drift: -30, len: 4, color: RAIN }] },
+    rain:     { icon: '☂', name: 'Rain',           sky: ['#45556b', '#8e9caf'], clouds: 0.52, cloud: '#adb6c3', land: 0.74, sun: 0.12, warm: 0.1, puddles: true, splash: RAIN,
+                fall: [{ n: 45, v: [120, 160], drift: -45, len: 3, color: 'rgba(170,190,215,0.28)' },
+                       { n: 75, v: [170, 230], drift: -70, len: 5, color: RAIN }] },
     storm:    { icon: 'ϟ', name: 'Thunderstorm',   sky: ['#262d3c', '#596579'], clouds: 0.48, cloud: '#7b8495', land: 0.62, sun: 0, warm: 0.06, puddles: true, splash: RAIN, lightning: true,
-                fall: [{ n: 150, v: [190, 250], drift: -60, len: 5, color: RAIN }] },
+                fall: [{ n: 70, v: [150, 200], drift: -60, len: 4, color: 'rgba(170,190,215,0.3)' },
+                       { n: 150, v: [210, 270], drift: -95, len: 6, color: RAIN }] },
     hail:     { icon: '☂', name: 'Hail',           sky: ['#55606f', '#a7b0bb'], clouds: 0.5,  cloud: '#c3c9d1', land: 0.8, sun: 0.15, warm: 0.1, splash: 'rgba(245,250,255,0.95)', bounce: true,
                 fall: [{ n: 70, v: [170, 230], drift: -12, len: 2, color: 'rgba(240,248,255,0.95)' },
                        { n: 30, v: [150, 200], drift: -20, len: 3, color: RAIN }] },
     snow:     { icon: '❄', name: 'Snow',           sky: ['#8ea2bc', '#e2eaf3'], clouds: 0.56, cloud: '#f3f6fa', land: 0.92, sun: 0.35, warm: 0.16, snowy: true, prints: true,
-                fall: [{ n: 120, v: [14, 24], sway: 3, len: 1, color: WHITE }] },
-    blizzard: { icon: '❄', name: 'Blizzard',       sky: ['#9aa9bb', '#dfe6ee'], clouds: 0.5,  cloud: '#eef2f6', land: 0.85, sun: 0.22, warm: 0.12, snowy: true, haze: [232, 238, 245, 0.32],
-                fall: [{ n: 260, v: [40, 70], drift: -150, sway: 2, len: 3, color: 'rgba(255,255,255,0.95)' },
-                       { n: 80, v: [30, 60], drift: -170, sway: 2, len: 2, color: 'rgba(150,170,195,0.7)' }] },
+                fall: [{ n: 90, v: [22, 34], sway: 2, len: 1, color: 'rgba(255,255,255,0.6)' },
+                       { n: 24, v: [9, 15], sway: 5, len: 1, size: [2, 2], color: WHITE }] },
+    blizzard: { icon: '❄', name: 'Blizzard',       sky: ['#9aa9bb', '#dfe6ee'], clouds: 0.5,  cloud: '#eef2f6', land: 0.85, sun: 0.22, warm: 0.12, snowy: true, haze: [232, 238, 245, 0.32], gusts: true,
+                fall: [{ n: 150, v: [55, 85], drift: -170, sway: 2, len: 2, color: 'rgba(225,232,242,0.7)' },
+                       { n: 36, v: [28, 45], drift: -120, sway: 3, len: 1, size: [2, 2], color: 'rgba(255,255,255,0.95)' }] },
     ice:      { icon: '❄', name: 'Ice storm',      sky: ['#5d6f86', '#b6c4d3'], clouds: 0.52, cloud: '#c9d3de', land: 0.85, sun: 0.2, warm: 0.12, icy: true, tint: ['#bfe3f5', 0.4], glints: true, splash: 'rgba(215,240,255,0.9)',
                 fall: [{ n: 90, v: [140, 190], drift: -20, len: 3, color: 'rgba(210,235,255,0.7)' }] },
     sand:     { icon: '≈', name: 'Sandstorm',      sky: ['#b8743a', '#e7b878'], clouds: 0.58, cloud: '#e9c493', land: 0.8, sun: 0.55, warm: 0.3, tint: ['#c9925a', 0.4], haze: [214, 150, 80, 0.3],

@@ -596,8 +596,9 @@
       if (wdx * wdx + wdy * wdy <= 5) return setc(ROPE_C, (wdx + wdy) & 1 ? 0.8 : 1);         // the winch drum
       return setc(STEEL, ((x >> 1) & 1) ? 0.75 : 0.65);
     }
-    // Little mine sheds beside the towers.
+    // Little mine sheds beside the towers, each with a chimney (its smoke is drawn in 8d).
     var ax = Math.abs(x);
+    if (ax >= 75 && ax <= 76 && y >= -19 && y <= -13) return setc(ROOF, y === -19 ? 0.75 : ax === 75 ? 0.6 : 0.5);
     if (ax >= 56 && ax <= 82 && y >= -16) {
       var cxs = 69, dxs = Math.abs(ax - cxs);
       if (y < -10) { if (-y - 10 <= 6 - dxs * 6 / 14) return setc(ROOF, (y + 16) % 2 ? 0.85 : 1); }
@@ -607,20 +608,7 @@
         return setc(WOOD, ((ax >> 1) & 1) ? 0.9 : 0.75);
       }
     }
-    // Pine trees, away from the mine.
-    if (ax > 100) {
-      var tg = Math.floor(x / 9);
-      if (hash(tg, 1, 5) < 0.55) {
-        var tcx = tg * 9 + 4, th = 9 + Math.floor(hash(tg, 2, 5) * 10), base = groundY(tcx), ty = y - (base - th);
-        if (ty >= 0 && y < base) {
-          if (y >= base - 2) { if (x === tcx) return setc(WOOD_D, 1); }
-          else {
-            var half = Math.floor(ty * 0.38) - ((ty % 4) < 1 ? 1 : 0);
-            if (Math.abs(x - tcx) <= half || (ty === 0 && x === tcx)) return setc(PINE, x < tcx ? 1.35 : 1);
-          }
-        }
-      }
-    }
+    // (The pine trees, away from the mine, are drawn each frame so they can sway: drawTrees.)
     // Everything else above ground is sky: the backdrop's layers show through (section 8c).
     SEE = 1;
   }
@@ -2299,8 +2287,10 @@
     g.fillStyle = '#07040c'; g.fillRect(0, 0, PW, PH);
     ox.setTransform(DPR, 0, 0, DPR, 0, 0); ox.clearRect(0, 0, VW, VH);
     if (!atHome) PAR = null;   // parallax is for the home screen only
-    drawBackdrop(g, t);
+    AT = REDUCED ? 0 : now / 1000;   // the scenery's own clock: clouds, stars, trees, fog
+    drawBackdrop(g, t, AT);
     var vis = drawTiles(g);
+    drawTrees(g);
     var P = match.players;
     P.forEach(function (p) { drawHeadgear(g, p); });
     drawSparkles(g, vis, t);
@@ -2314,7 +2304,10 @@
     drawLighting(g, vis, t);
     drawSpeed(g, dt);
     if (atHome) return vis;
-    if (match.blend && match.blend.home) drawHomeDeco(g, 1 - clamp((now - match.blend.at) / match.blend.dur, 0, 1), vis);   // fading as the camera glides down
+    if (match.blend && match.blend.home) {   // the home screen's touches fade as the camera glides down
+      var hk = 1 - clamp((now - match.blend.at) / match.blend.dur, 0, 1);
+      drawAmbient(g, hk); drawHomeDeco(g, hk, vis);
+    }
     P.forEach(function (p) { drawNameTag(g, p); });
     drawPops(g);
     P.forEach(function (p) { drawOffscreen(g, p); });
@@ -2371,9 +2364,11 @@
         if (k >= 1) { makeHome(true, true); match = home.m; m = home.m; camY = homeCam(); }
       } else camY = homeCam();
       if (PARALLAX) { parallax(dt); camX -= PAR[5][0]; camY -= PAR[5][1]; } else PAR = null;
+      updateAmbient(dt, m);
       updateEffects(dt);
-      var vis = draw(m.t, now, dt, true);
-      drawHomeDeco(pc, R ? clamp((now - R.at) / R.dur, 0, 1) : 1, vis);
+      var vis = draw(m.t, now, dt, true), ad = R ? clamp((now - R.at) / R.dur, 0, 1) : 1;
+      drawAmbient(pc, ad);
+      drawHomeDeco(pc, ad, vis);
       drawGlow(dt);
       if (fade) {
         var fk = clamp((now - fade.at) / fade.dur, 0, 1);
@@ -2451,12 +2446,14 @@
     }
     function layer(paint) { var c = canvasOf(W, H), g2 = c.getContext('2d'), im = g2.createImageData(W, H); paint(im.data); g2.putImageData(im, 0, 0); return c; }
 
-    // 0. The sky, with stars at night.
+    // 0. The sky, with stars at night (about a third of them twinkle, so those are drawn each frame instead).
+    var stars = [];
     var sky = layer(function (d) {
       for (var y = YT; y < YT + H; y++) {
         var c = skyAt(Math.min(y, 0));
         for (var x = XL; x < XL + W; x++) {
           var st = night && y < -60 && hash(x, y, 404) < 0.006 ? 0.55 + hash(x, y, 405) * 0.45 : 0;
+          if (st && hash(x, y, 406) < 0.35 && stars.length < 160) { stars.push([x, y, st, hash(x, y, 407) * 6.3, 0.6 + hash(x, y, 408) * 1.6]); st = 0; }
           put(d, x, y, st ? mix3(c, WHITE, st) : c, 255);
         }
       }
@@ -2478,33 +2475,36 @@
       }
     }
 
-    // 1 and 3. Clouds: flat-bottomed clumps of three ovals with a dithered edge, never behind the logo (CALM).
-    function clouds(bands, P, wr, hr, haze, crisp) {
-      var col = mix3(CLOUD, HOR, haze);
-      return layer(function (d) {
-        bands.forEach(function (bd) {
-          var cy0 = bd[0], off = bd[1], cw = bd[2], salt = bd[3];
-          for (var n = Math.floor((XL + off) / cw) - 1; n <= Math.floor((XL + W + off) / cw) + 1; n++) {
-            if (hash(n, salt, 91) >= P) continue;
-            var w = wr[0] + Math.floor(hash(n, salt, 92) * wr[1]), h = hr[0] + Math.floor(hash(n, salt, 93) * hr[1]);
-            var cx = n * cw - off + Math.floor(cw * 0.2 + hash(n, salt, 94) * cw * 0.6), cy = cy0 + Math.floor((hash(n, salt, 95) - 0.5) * 8);
-            if (Math.abs(cx) - w * 1.5 < CALM) continue;
-            for (var y = cy - h - 2; y <= cy + h; y++) for (var x = cx - w * 2; x <= cx + w * 2; x++) {
-              var dy = y - cy; if (dy > h * 0.55) continue;   // flat bottom
-              var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
-              if (e >= 1) continue;
-              var a, k = 1;
-              if (e < 0.6) { a = crisp ? 0.96 : 0.5; if (crisp) k = dy > 1 ? 0.88 : dy < -h * 0.4 ? 1.04 : 1; }   // shaded underside, bright top
-              else a = ((x + y) & 1) ? (crisp ? 0.6 : 0.3) : (crisp ? 0.25 : 0.12);
-              var i = x - XL, j = y - YT; if (i < 0 || i >= W || j < 0 || j >= H || d[(j * W + i) * 4 + 3] >= a * 255) continue;
-              put(d, x, y, [Math.min(255, col[0] * k), Math.min(255, col[1] * k), Math.min(255, col[2] * k)], a * 255);
-            }
+    // 1 and 3. Clouds: flat-bottomed clumps of three ovals with a dithered edge, each its own little
+    // sprite so it can drift (drawClouds). They fade out before they reach the logo (CALM).
+    function clouds(bands, P, wr, hr, haze, crisp, speed) {
+      var col = mix3(CLOUD, HOR, haze), L0 = XL - 140, span = W + 280, out = [];
+      bands.forEach(function (bd) {
+        var cy0 = bd[0], off = bd[1], cw = bd[2], salt = bd[3];
+        for (var n = Math.floor((L0 + off) / cw); n <= Math.floor((L0 + span + off) / cw); n++) {
+          if (hash(n, salt, 91) >= P) continue;
+          var w = wr[0] + Math.floor(hash(n, salt, 92) * wr[1]), h = hr[0] + Math.floor(hash(n, salt, 93) * hr[1]);
+          var cx = n * cw - off + Math.floor(cw * 0.2 + hash(n, salt, 94) * cw * 0.6), cy = cy0 + Math.floor((hash(n, salt, 95) - 0.5) * 8);
+          var cwid = w * 4 + 4, chei = h * 2 + 6, ox0 = cx - 2 * w - 2, oy0 = cy - h - 3;
+          var c = canvasOf(cwid, chei), g2 = c.getContext('2d'), im = g2.createImageData(cwid, chei), d = im.data;
+          for (var y = cy - h - 2; y <= cy + h; y++) for (var x = cx - w * 2; x <= cx + w * 2; x++) {
+            var dy = y - cy; if (dy > h * 0.55) continue;   // flat bottom
+            var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
+            if (e >= 1) continue;
+            var a, k = 1;
+            if (e < 0.6) { a = crisp ? 0.96 : 0.5; if (crisp) k = dy > 1 ? 0.88 : dy < -h * 0.4 ? 1.04 : 1; }   // shaded underside, bright top
+            else a = ((x + y) & 1) ? (crisp ? 0.6 : 0.3) : (crisp ? 0.25 : 0.12);
+            var q = ((y - oy0) * cwid + (x - ox0)) * 4;
+            d[q] = Math.min(255, col[0] * k); d[q + 1] = Math.min(255, col[1] * k); d[q + 2] = Math.min(255, col[2] * k); d[q + 3] = a * 255;
           }
-        });
+          g2.putImageData(im, 0, 0);
+          out.push({ c: c, x: cx, y: oy0, w: w, ox: cx - ox0 });
+        }
       });
+      return { clouds: out, L0: L0, span: span, speed: speed };
     }
-    var farClouds = clouds([[-76, 0, 44, 1], [-98, 19, 52, 2]], clamp((0.9 - CLOUDS) * 1.6, 0.15, 0.55), [5, 7], [2, 2], 0.45, false);
-    var nearClouds = clouds([[-142, 23, 112, 3], [-190, 47, 124, 4]], clamp((0.86 - CLOUDS) * 1.4, 0.12, 0.45), [20, 18], [6, 4], 0, true);
+    var farClouds = clouds([[-76, 0, 44, 1], [-98, 19, 52, 2]], clamp((0.9 - CLOUDS) * 1.6, 0.15, 0.55), [5, 7], [2, 2], 0.45, false, 0.6);
+    var nearClouds = clouds([[-142, 23, 112, 3], [-190, 47, 124, 4]], clamp((0.86 - CLOUDS) * 1.4, 0.12, 0.45), [20, 18], [6, 4], 0, true, 1.6);
 
     // 2. Far mountains: pale blue-grey, fading into the haze toward their feet.
     var FAR = mix3(MOUNT, [138, 152, 176], 0.55), CAPC = mix3(CAP, [190, 202, 222], 0.3);
@@ -2538,18 +2538,35 @@
         for (var ty = 0; ty < th; ty++) { var half = Math.floor(ty * 0.45); for (x = tcx - half; x <= tcx + half; x++) put(d, x, base - th + ty, TREE, 255); }
       }
     });
-    return { pw: PW, ph: PH, xl: XL, yt: YT, top: 'rgb(' + SKY0.map(Math.round).join(',') + ')', layers: [sky, farClouds, mountains, nearClouds, hills] };
+    return { pw: PW, ph: PH, xl: XL, yt: YT, top: 'rgb(' + SKY0.map(Math.round).join(',') + ')', stars: stars, layers: [sky, farClouds, mountains, nearClouds, hills] };
   }
-  // Drawn first, behind the tiles, whenever any sky is on screen.
-  function drawBackdrop(g, t) {
+  // Drawn first, behind the tiles, whenever any sky is on screen. T: the clock for drifting and twinkling (still with reduced motion).
+  function drawBackdrop(g, t, T) {
     if (camY > 16) return;
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
     if (camY < BD.yt + 4) { g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); }
     for (var i = 0; i < 5; i++) {
-      var o = lo(i);
-      g.drawImage(BD.layers[i], BD.xl - camX + o[0], BD.yt - camY + o[1]);
+      var o = lo(i), L = BD.layers[i];
+      if (L.clouds) drawClouds(g, L, o, T);
+      else g.drawImage(L, BD.xl - camX + o[0], BD.yt - camY + o[1]);
+      if (i === 0) BD.stars.forEach(function (st) {   // twinkling stars, each at its own pace
+        var a = st[2] * (REDUCED ? 0.7 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(T * st[4] + st[3])));
+        g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')'; g.fillRect(st[0] - camX + o[0], st[1] - camY + o[1], 1, 1);
+      });
       if (i === 1 && WX.aurora) drawAurora(g, REDUCED ? 0 : t);   // the aurora hangs in front of the far clouds, behind the mountains
     }
+  }
+  // A layer of clouds drifting with the wind (far ones slowest), wrapping round off-screen; each fades out near the logo.
+  function drawClouds(g, L, o, T) {
+    var windy = WX.gusts || WX.key === 'windy', run = (WX.gusts ? gustT(T) : T) * L.speed * (windy ? 3 : 1) * windDir();
+    L.clouds.forEach(function (cl) {
+      var cx = L.L0 + mod(cl.x - L.L0 + run, L.span), fade = clamp((Math.abs(cx) - cl.w * 1.6 - CALM) / 24, 0, 1);
+      if (fade <= 0) return;
+      var sx = Math.round(cx - cl.ox - camX + o[0]);
+      if (sx > PW || sx + cl.c.width < 0) return;
+      if (fade < 1) g.globalAlpha = fade;
+      g.drawImage(cl.c, sx, cl.y - camY + o[1]); g.globalAlpha = 1;
+    });
   }
 
   // ---- The home screen's underground and frame, made once per world and screen size ----
@@ -2620,8 +2637,38 @@
     for (y = by1 - 4; y <= by1; y++) for (x = bx1 - 1; x < px0; x++) fp(x, y, y === by1 - 4 ? [44, 30, 20] : [24, 16, 10]);   // a cross-piece from the brace to the post
     fg.putImageData(fi, 0, 0);
 
+    // For the ambient life (8d): cave floors to walk and fly along, and ceilings to drip from, all clear of the menu.
+    var yMax = Math.min(Math.round(menu.y0) - 3, D - 4), floorAt = {}, ceil = [];
+    for (x = XL + 8; x < XL + W - 8; x++) {
+      if (Math.abs(x - SHAFT_X[0]) <= SHW + 2 || Math.abs(x - SHAFT_X[1]) <= SHW + 2) continue;
+      var under = x > menu.x0 && x < menu.x1, wasRock = true, roof = -1;
+      for (y = 2; y <= yMax + 1; y++) {
+        var rk = rock(x, y);
+        if (!rk && wasRock) roof = y;
+        if (rk && !wasRock && roof > 0) {   // y - 1 is the cave floor here, roof its ceiling
+          var fl = y - 1;
+          if (floorAt[x] == null && fl - roof >= 11 && !(under && fl > menu.y0 - 12)) floorAt[x] = fl;
+          if (roof > 3 && fl - roof >= 8 && fl - roof <= 44 && !(under && fl > menu.y0 - 4)) ceil.push([x, roof, fl]);
+        }
+        wasRock = rk;
+      }
+    }
+    var runs = [], cur = null;
+    for (x = XL + 8; x < XL + W - 8; x++) {
+      var f = floorAt[x];
+      if (f != null && cur && Math.abs(f - cur.ys[cur.ys.length - 1]) <= 2) cur.ys.push(f);
+      else { if (cur && cur.ys.length >= 22) runs.push(cur); cur = f != null ? { x0: x, ys: [f] } : null; }
+    }
+    if (cur && cur.ys.length >= 22) runs.push(cur);
+    runs.sort(function (p1, p2) { return p2.ys.length - p1.ys.length; });
+    var drips = [];
+    ceil.forEach(function (c) {
+      if (drips.length < 5 && hash(c[0], c[1], sd + 50) < 0.08 && drips.every(function (o2) { return Math.abs(o2[0] - c[0]) > 28; })) drips.push(c);
+    });
+
     return { pw: PW, ph: PH, seed: world.seed, xl: XL, pockets: pk, frame: fr, menu: menu, b1: b1, b2: b2,
-      beam: Math.max(24, Math.min(Math.round(D * 0.45), Math.round(menu.y0) + 8)) };
+      beam: Math.max(24, Math.min(Math.round(D * 0.45), Math.round(menu.y0) + 8)),
+      runs: runs, drips: drips, cart0: -10, cart1: 12, liftDepth: clamp((menu.y0 - 6) / PXM, 4, 16) };
   }
   // The home screen's underground touches, a = how much (they fade as a match begins).
   function drawHomeDeco(g, a, vis) {
@@ -2641,6 +2688,16 @@
         g.moveTo(x0 - w, y0); g.lineTo(x0 + w, y0); g.lineTo(x0 + w + 3, y1); g.lineTo(x0 - w - 3, y1); g.closePath(); g.fill();
       }
     });
+    // Dust motes floating in the light (above the menu).
+    if (AMB && !REDUCED) {
+      var mlen = Math.max(8, Math.min(HD.beam, HD.menu.y0 - 4) - 3);
+      AMB.motes.forEach(function (mo) {
+        var yy = 3 + mod(mo.y0 + AMB.t * mo.sp, mlen), xx = SHAFT_X[mo.si] + mo.bx + Math.sin(AMB.t * 0.5 + mo.ph) * 1.5;
+        var al = 0.55 * lite * a * (1 - yy / HD.beam) * Math.min(1, (yy - 3) / 5, (mlen + 3 - yy) / 5);
+        if (al <= 0.01) return;
+        g.fillStyle = 'rgba(' + lc + ',' + al.toFixed(3) + ')'; g.fillRect(Math.round(xx - camX), Math.round(yy + top), 1, 1);
+      });
+    }
     // Three depth bands, each darker and cooler: brown dirt, grey stone, blue-purple crystal rock, with a soft fog line between.
     var y1b = top + HD.b1, y2b = top + HD.b2;
     function band(op, col, from, alpha, fade) {
@@ -2668,13 +2725,220 @@
         if (y < HD.b1 || (x > M.x0 && x < M.x1 && y > M.y0)) continue;
         var sx = (x - camX + 0.5) * S, sy = (y - camY + 0.5) * S;
         if (sx < -gs || sy < -gs || sx > VW + gs || sy > VH + gs) continue;
-        ox.globalAlpha = 0.6 * a; ox.drawImage(y > HD.b2 ? GLOW_GEM : GLOW_ORE, sx - gs / 2, sy - gs / 2, gs, gs); n++;
+        var pulse = REDUCED ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(AT * (0.5 + hash(x, y, 78) * 0.9) + hash(x, y, 77) * 6.3));   // each at its own pace
+        ox.globalAlpha = 0.6 * a * pulse; ox.drawImage(y > HD.b2 ? GLOW_GEM : GLOW_ORE, sx - gs / 2, sy - gs / 2, gs, gs); n++;
       }
     });
     ox.globalAlpha = 1;
     // The frame at the screen edges, nearest of all.
     var o = PAR ? PAR[6] : [0, 0];
     g.globalAlpha = a; g.drawImage(HD.frame, -6 + o[0], -6 + o[1]); g.globalAlpha = 1;
+  }
+
+  /* ================= 8d. Ambient life: the scenery moving gently ================= */
+  /*
+    Everywhere the sky shows: clouds drift, stars twinkle, trees sway (more in the
+    wind), fog banks roll across the hills, and gusts push the snow sideways.
+    On the home screen only: birds now and then, chimney smoke, the wheels idling
+    round, a lift trip down a shaft and back, a tiny miner with a head lamp in a
+    cave, a cart on the rails between the headframes, drips, an odd bat, dust in
+    the shaft light, ore glowing at its own pace, lit windows at night.
+    Everything is slow and small, on random timers, and never behind the menu.
+    With reduced motion it all holds still and nothing falls or flies.
+  */
+  var AT = 0, AMB = null;
+  // Gusts (blizzard, windy): a clock that runs faster while it blows, so nothing blown along ever jumps back.
+  function gustT(t) { return t + 1.2 * Math.sin(t * 0.37) + 1.0 * Math.sin(t * 0.23 + 1); }
+  function gustK(t) { return 1 + 0.444 * Math.cos(t * 0.37) + 0.23 * Math.cos(t * 0.23 + 1); }   // how hard it's blowing (0.33 to 1.67)
+  function windDir() { var f = WX.fall && WX.fall[WX.fall.length - 1]; return f && f.drift ? (f.drift > 0 ? 1 : -1) : 1; }
+  function behindMenu(x, y) { var M = HD && HD.menu; return !!M && x > M.x0 && x < M.x1 && y > M.y0 - 4; }
+  function smooth(k) { return k * k * (3 - 2 * k); }
+
+  // The pines away from the mine, swaying from the trunk up (the top moves most).
+  function drawTrees(g) {
+    if (camY > 4) return;
+    var amp = 0, lean = 0;
+    if (!REDUCED) {
+      amp = WX.gusts || WX.key === 'windy' ? 1.1 : 0.55;
+      if (WX.gusts) lean = windDir() * Math.max(0, gustK(AT) - 0.8) * 1.8;   // a gust bends them over
+    }
+    var light = css(PINE, 1.35), dark = css(PINE, 1), trunk = css(WOOD_D, 1);
+    function run(x0, x1, y, off, col) {   // pixels x0..x1 of one row, only away from the mine (|x| > 100)
+      if (x0 < 101 && x1 > -101) { if (x1 >= 101) x0 = 101; else if (x0 <= -101) x1 = -101; else return; }
+      if (x1 < x0) return;
+      g.fillStyle = col; g.fillRect(x0 + off - camX, y - camY, x1 - x0 + 1, 1);
+    }
+    for (var tg = Math.floor((camX - 12) / 9); tg <= Math.floor((camX + PW + 12) / 9); tg++) {
+      if (hash(tg, 1, 5) >= 0.55) continue;
+      var tcx = tg * 9 + 4; if (Math.abs(tcx) < 92) continue;
+      var th = 9 + Math.floor(hash(tg, 2, 5) * 10), base = groundY(tcx), sw = Math.sin(AT * 1.3 + tg * 0.7) * amp + lean;
+      if (base - th - camY > PH || base - camY < 0) continue;
+      for (var ty = 0; ty < th; ty++) {
+        var y = base - th + ty;
+        if (y >= base - 2) { if (Math.abs(tcx) > 100 && y < groundY(tcx)) { g.fillStyle = trunk; g.fillRect(tcx - camX, y - camY, 1, 1); } continue; }
+        var off = Math.round(sw * (th - ty) / th), half = ty === 0 ? 0 : Math.floor(ty * 0.38) - ((ty % 4) < 1 ? 1 : 0);
+        if (half < 0) continue;
+        run(tcx - half, tcx - 1, y, off, light); run(tcx, tcx + half, y, off, dark);
+      }
+    }
+  }
+
+  function makeAmbient() {
+    var runs = HD.runs, A = { hd: HD, t: 0, birds: [], nextBirds: rand(4, 10), smoke: [[], []], nextPuff: [rand(0, 1), rand(0, 1)],
+      miner: runs[0] ? { run: runs[0], u: rand(0, runs[0].ys.length - 1), dir: Math.random() < 0.5 ? 1 : -1, mode: 'walk', nextDig: rand(2, 6) } : null,
+      batRun: runs[1] || runs[0] || null, bat: null, nextBat: rand(12, 30),
+      drips: HD.drips.map(function (s2) { return { s: s2, ph: 'wait', next: rand(1, 9), k: 0 }; }),
+      lift: { ph: null, next: rand(10, 22) }, cart: { u: 0, dir: 1, wait: rand(1, 3), load: true }, motes: [] };
+    for (var si = 0; si < 2; si++) for (var k = 0; k < 7; k++) A.motes.push({ si: si, bx: rand(-SHW + 3, SHW - 3), y0: rand(0, 60), sp: (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.6), ph: rand(0, 6) });
+    return A;
+  }
+  // Birds only fly in calm daylight.
+  function birdWeather() { return !WX.stars && !WX.lightning && !WX.tornado && ['rain', 'hail', 'blizzard', 'ice', 'sand'].indexOf(WX.key) < 0; }
+
+  function updateAmbient(dt, m) {
+    if (!HD) return;
+    if (!AMB || AMB.hd !== HD) AMB = makeAmbient();
+    if (REDUCED) return;
+    var A = AMB, t = (A.t += dt), i;
+    // A small flock now and then, low over the hills, under the tagline.
+    if (t > A.nextBirds) {
+      A.nextBirds = t + rand(10, 20);
+      if (birdWeather()) {
+        var n = 3 + Math.floor(rand(0, 4)), dir = Math.random() < 0.5 ? 1 : -1, y0 = Math.round(rand(-58, -46)), v = rand(14, 22), x0 = dir > 0 ? camX - 12 : camX + PW + 12;
+        for (i = 0; i < n; i++) A.birds.push({ x: x0 - dir * (i * 6 + rand(0, 3)), y: y0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2 + Math.round(rand(-1, 1)), v: v * rand(0.96, 1.04), dir: dir, ph: rand(0, 6) });
+      }
+    }
+    A.birds = A.birds.filter(function (b) { b.x += b.v * b.dir * dt; return b.dir > 0 ? b.x < camX + PW + 40 : b.x > camX - 40; });
+    // Chimney smoke: puffs rise, spread, lean with the wind and fade.
+    var wind = windDir() * (WX.gusts || WX.key === 'windy' ? 6 * gustK(AT) : 1.5);
+    [-1, 1].forEach(function (side, ci) {
+      if (t > A.nextPuff[ci]) { A.nextPuff[ci] = t + rand(0.9, 1.7); if (A.smoke[ci].length < 6) A.smoke[ci].push({ x: side * 75.5, y: -20, age: 0, life: rand(4, 6) }); }
+      A.smoke[ci] = A.smoke[ci].filter(function (p) { p.age += dt; p.y -= 4 * dt; p.x += wind * dt + Math.sin(p.age * 1.7 + p.life) * 0.6 * dt; return p.age < p.life; });
+    });
+    // The tiny miner: walks the cave floor, stops to swing the pick, turns at the ends.
+    var M = A.miner;
+    if (M) {
+      var last = M.run.ys.length - 1;
+      if (M.mode === 'walk') {
+        M.u += M.dir * 5 * dt;
+        if (M.u <= 0 || M.u >= last) { M.u = clamp(M.u, 0, last); M.mode = 'turn'; M.until = t + rand(1.5, 3.5); }
+        else if (t > M.nextDig) { M.mode = 'dig'; M.until = t + rand(2.5, 4.5); }
+      } else if (t > M.until) { if (M.mode === 'turn') M.dir = -M.dir; M.mode = 'walk'; M.nextDig = t + rand(4, 10); }
+    }
+    // Once in a while a bat flutters through a cave.
+    if (!A.bat && A.batRun && t > A.nextBat) { var bd = Math.random() < 0.5 ? 1 : -1; A.bat = { u: bd > 0 ? 0 : A.batRun.ys.length - 1, dir: bd, v: rand(10, 16), ph: rand(0, 6) }; }
+    if (A.bat) { A.bat.u += A.bat.dir * A.bat.v * dt; if (A.bat.u < 0 || A.bat.u > A.batRun.ys.length - 1) { A.bat = null; A.nextBat = t + rand(25, 50); } }
+    // Drips: a drop gathers on the ceiling, falls and splashes.
+    A.drips.forEach(function (d) {
+      if (d.ph === 'wait') { if (t > d.next) { d.ph = 'form'; d.k = 0; } }
+      else if (d.ph === 'form') { d.k += dt / 0.7; if (d.k >= 1) { d.ph = 'fall'; d.y = d.s[1]; d.v = 0; } }
+      else if (d.ph === 'fall') { d.v += 140 * dt; d.y += d.v * dt; if (d.y >= d.s[2]) { d.ph = 'splash'; d.k = 0; } }
+      else { d.k += dt / 0.35; if (d.k >= 1) { d.ph = 'wait'; d.next = t + rand(3, 11); } }
+    });
+    // Every so often one cage rides a little way down its shaft and back (never as far as the menu).
+    var L = A.lift;
+    if (!home.rise) {
+      if (!L.ph && t > L.next) { L.ph = 'go'; L.at = t; L.i = Math.random() < 0.5 ? 0 : 1; L.wait = rand(1.5, 3.5); L.depth = HD.liftDepth * rand(0.6, 1); }
+      if (L.ph) {
+        var k = t - L.at, dn = 3.6, e = k < dn ? smooth(k / dn) : k < dn + L.wait ? 1 : k < 2 * dn + L.wait ? 1 - smooth((k - dn - L.wait) / dn) : -1;
+        if (e < 0) { e = 0; L.ph = null; L.next = t + rand(20, 40); }
+        m.players[L.i].s = L.depth * e; m.players[L.i].vel = 0;
+      }
+    }
+    // The cart rolls along the rails between the headframes, waiting at each end.
+    var C = A.cart, span = HD.cart1 - HD.cart0;
+    if (C.wait > 0) { C.wait -= dt; if (C.wait <= 0) C.dir = C.u <= 0 ? 1 : -1; }
+    else { C.u += C.dir * 4 * dt; if (C.u <= 0 || C.u >= span) { C.u = clamp(C.u, 0, span); C.wait = rand(2, 5); C.load = !C.load; } }
+  }
+
+  var TINY = ['.yy..', 'yyyyL', '.ss..', 'bbb..', 'bbbb.', '.bb..'], TINY_LEGS = [['.d.d.', '.d.d.'], ['..d..', '..dd.']];
+  var TINY_COL = { y: '#ffd23f', L: '#fff8d0', s: '#f1c27d', b: '#b0602a', d: '#3a2a1c' };
+  function drawTinyMiner(g, x, y, dir, mode, t) {
+    var rows = TINY.concat(TINY_LEGS[mode === 'walk' && Math.floor(t * 4) % 2 ? 1 : 0]), sx = x - camX, sy = y - camY - 7;
+    for (var r = 0; r < rows.length; r++) for (var c = 0; c < 5; c++) {
+      var ch = rows[r].charAt(dir > 0 ? c : 4 - c);
+      if (ch !== '.') { g.fillStyle = TINY_COL[ch]; g.fillRect(sx - 2 + c, sy + r, 1, 1); }
+    }
+    var hx = sx + dir, hy = sy + 4, steel = '#c9ced6', wood = '#8b5a2b', k;
+    if (mode === 'dig' && !REDUCED) {
+      if (Math.floor(t * 2.6) % 2) {   // the pick up
+        for (k = 1; k <= 3; k++) px(g, hx + dir * Math.floor(k / 2), hy - k, 1, 1, wood);
+        px(g, hx + dir * 1 - 1, hy - 4, 3, 1, steel);
+      } else {                         // and down on the rock
+        for (k = 1; k <= 3; k++) px(g, hx + dir * k, hy, 1, 1, wood);
+        px(g, hx + dir * 4, hy - 1, 1, 3, steel);
+        if (hash(Math.floor(t * 2.6), 1, 9) < 0.5) px(g, hx + dir * 6, hy + 1, 1, 1, '#a08870');   // a chip of rock
+      }
+    } else {                           // on the shoulder
+      for (k = 1; k <= 3; k++) px(g, sx - dir * k, sy + 4 - k, 1, 1, wood);
+      px(g, sx - dir * 4 - 1, sy, 3, 1, steel);
+    }
+  }
+
+  function drawAmbient(g, a) {
+    var A = AMB; if (!A || !HD || A.hd !== HD || a <= 0.01) return;
+    var t = A.t, night = !!WX.stars, i, k;
+    g.globalAlpha = a;
+    // Rails and the cart between the headframes.
+    var railC = css(RAIL, 0.85), sleeper = css(WOOD_D, 0.9);
+    for (var x = HD.cart0 - 6; x <= HD.cart1 + 6; x++) {
+      var gy = groundY(x);
+      px(g, x - camX, gy - 2 - camY, 1, 1, railC);
+      if (mod(x, 5) === 0) px(g, x - camX - 1, gy - 1 - camY, 3, 1, sleeper);
+    }
+    var C = A.cart, ccx = Math.round(HD.cart0 + C.u), cgy = groundY(ccx);
+    for (var r = 0; r < CARTSPR.length; r++) for (var c = 0; c < 11; c++) {
+      var ch = CARTSPR[r].charAt(c), col = ch === 'o' ? (C.load ? css(GOLD, (c & 1) ? 1.1 : 0.85) : null) : ch === 'M' ? css(RAIL, 0.8) : ch === 'm' ? css(CART, 1) : ch === 'k' ? css(METAL, 0.6) : null;
+      if (col) px(g, ccx - 5 + c - camX, cgy - 8 + r - camY, 1, 1, col);
+    }
+    // Chimney smoke.
+    A.smoke.forEach(function (list) {
+      list.forEach(function (p) {
+        var al = 0.42 * (1 - p.age / p.life) * Math.min(1, p.age * 3), rr = Math.min(3.5, 1 + p.age * 0.6), cx = Math.round(p.x - camX), cy = Math.round(p.y - camY);
+        g.fillStyle = night ? 'rgba(150,154,168,' + al.toFixed(3) + ')' : 'rgba(228,228,232,' + al.toFixed(3) + ')';
+        for (var dy = -Math.floor(rr); dy <= Math.floor(rr); dy++) { var w = Math.floor(Math.sqrt(rr * rr - dy * dy)); g.fillRect(cx - w, cy + dy, w * 2 + 1, 1); }
+      });
+    });
+    // Birds.
+    g.fillStyle = 'rgba(42,40,54,.85)';
+    A.birds.forEach(function (b) {
+      var bx = Math.round(b.x - camX), by = Math.round(b.y + Math.sin(t * 1.3 + b.ph) - camY), up = REDUCED || Math.sin(t * 9 + b.ph) > 0 ? -1 : 1;
+      g.fillRect(bx - 1, by, 3, 1); g.fillRect(bx - 2, by + up, 1, 1); g.fillRect(bx + 2, by + up, 1, 1);
+    });
+    // The miner, the bat and the drips.
+    var M = A.miner;
+    if (M) {
+      var mx = M.run.x0 + Math.round(M.u), my = M.run.ys[Math.round(M.u)];
+      drawTinyMiner(g, mx, my, M.dir, M.mode, t);
+      var lx = (mx + M.dir * 5 - camX + 0.5) * S, ly = (my - 6 - camY + 0.5) * S, lr = 22 * S, lg2 = ox.createRadialGradient(lx, ly, 0, lx, ly, lr);   // the head lamp lights the rock around
+      lg2.addColorStop(0, 'rgba(255,216,140,' + (0.3 * a).toFixed(3) + ')'); lg2.addColorStop(1, 'rgba(255,216,140,0)');
+      ox.fillStyle = lg2; ox.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+    }
+    if (A.bat && A.batRun) {
+      var bu = Math.round(A.bat.u), bx2 = A.batRun.x0 + bu - camX, by2 = A.batRun.ys[bu] - 9 + Math.round(Math.sin(A.bat.u * 0.35 + A.bat.ph) * 2.5) - camY;
+      var flap = Math.floor(t * 9) % 2;
+      g.fillStyle = '#1c1424';
+      if (flap) { g.fillRect(bx2 - 2, by2 - 1, 1, 1); g.fillRect(bx2 + 2, by2 - 1, 1, 1); g.fillRect(bx2 - 1, by2, 3, 1); }
+      else { g.fillRect(bx2 - 1, by2 - 1, 3, 1); g.fillRect(bx2 - 2, by2, 1, 1); g.fillRect(bx2 + 2, by2, 1, 1); }
+    }
+    A.drips.forEach(function (d) {
+      var dx = d.s[0] - camX;
+      if (d.ph === 'form') { g.fillStyle = 'rgba(160,205,255,' + (0.8 * d.k).toFixed(2) + ')'; g.fillRect(dx, d.s[1] - camY, 1, 1); }
+      else if (d.ph === 'fall') { g.fillStyle = 'rgba(160,205,255,.85)'; g.fillRect(dx, Math.round(d.y) - camY, 1, 2); }
+      else if (d.ph === 'splash') {
+        var sp = 1 + Math.round(d.k * 2), sh = Math.round(Math.sin(d.k * Math.PI) * 2);
+        g.fillStyle = 'rgba(160,205,255,' + (0.8 * (1 - d.k)).toFixed(2) + ')';
+        g.fillRect(dx - sp, d.s[2] - sh - camY, 1, 1); g.fillRect(dx + sp, d.s[2] - sh - camY, 1, 1);
+      }
+    });
+    g.globalAlpha = 1;
+    // Warm lit windows at night.
+    if (night) [-1, 1].forEach(function (side) {
+      var fl = REDUCED ? 1 : 0.85 + 0.15 * Math.sin(AT * 3.1 + side * 2) * Math.sin(AT * 1.7 + side), wx = (side * 75 - camX + 0.5) * S, wy = (-7 - camY + 0.5) * S, wr = 10 * S;
+      var wg = ox.createRadialGradient(wx, wy, 0, wx, wy, wr);
+      wg.addColorStop(0, 'rgba(255,190,100,' + (0.42 * fl * a).toFixed(3) + ')'); wg.addColorStop(1, 'rgba(255,190,100,0)');
+      ox.fillStyle = wg; ox.fillRect(wx - wr, wy - wr, wr * 2, wr * 2);
+    });
   }
   // The edges of the screen pulse red as the tunnel is about to go.
   function drawDanger(t) {
@@ -2698,7 +2962,7 @@
     if (REDUCED) t = 0;   // reduced motion: the weather holds still (no falling, no flashes)
     if (WX.tornado) drawTornado(g, t);
     if (WX.meteors) drawMeteors(g, t, sky);
-    (WX.fall || []).forEach(function (L, li) { drawFall(g, L, li, t); });
+    if (!(REDUCED && match.home)) (WX.fall || []).forEach(function (L, li) { drawFall(g, L, li, t); });   // reduced motion at home: a still sky
     if (WX.puddles || WX.prints || WX.glints || WX.splash) drawGround(g, t);
     if (WX.haze) {
       // A light haze, thickest near the ground, thinnest up where the logo sits.
@@ -2707,6 +2971,15 @@
       g.fillStyle = hg; g.fillRect(0, 0, PW, sky);
     }
     if (WX.fog) {
+      // Slow fog banks drifting across the hills, soft, on the smooth overlay.
+      for (var fb = 0; fb < 5; fb++) {
+        var rx = 50 + hash(fb, 1, 61) * 60, ry = 5 + hash(fb, 2, 61) * 5, spn = PW + rx * 2 + 80;
+        var bx = mod(hash(fb, 3, 61) * spn + AT * (2 + hash(fb, 4, 61) * 3), spn) - rx - 40, by = -10 - hash(fb, 5, 61) * 20 - camY;
+        ox.save(); ox.translate(bx * S, by * S); ox.scale(rx * S, ry * S);
+        var fg2 = ox.createRadialGradient(0, 0, 0, 0, 0, 1);
+        fg2.addColorStop(0, 'rgba(226,230,235,.26)'); fg2.addColorStop(1, 'rgba(226,230,235,0)');
+        ox.fillStyle = fg2; ox.beginPath(); ox.arc(0, 0, 1, 0, Math.PI * 2); ox.fill(); ox.restore();
+      }
       for (y = Math.max(0, sky - 70); y < sky; y += 2) {
         var u = (y - (sky - 70)) / 70, a = WX.fog * Math.sin(u * Math.PI * 0.9 + 0.1) * (0.85 + Math.sin(t * 0.4 + y * 0.3) * 0.15);
         if (a <= 0) continue;
@@ -2725,6 +2998,7 @@
       if (ph > 0 && ph < 0.32) {
         var on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
         g.fillStyle = 'rgba(235,240,255,' + (on ? 0.4 : 0.12) + ')'; g.fillRect(0, 0, PW, sky);
+        if (match.home) { g.fillStyle = 'rgba(235,240,255,' + (on ? 0.16 : 0.05) + ')'; g.fillRect(0, sky, PW, PH - sky); }   // at home the flash lights the whole scene
         if (on) {
           x = Math.round(hash(k, 2, 77) * PW); y = 0;
           var bottom = Math.min(sky, sky - 10 + hash(k, 4, 77) * 6);
@@ -2740,14 +3014,14 @@
   }
   // One layer of rain, snow, hail, sand or leaves.
   function drawFall(g, L, li, t) {
-    var n = Math.round(L.n * PW / 300), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7;
+    var n = Math.round(L.n * PW / 300), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7, tx = WX.gusts ? gustT(t) : t;   // gusts push it sideways
     // At home, only a few flakes cross the column behind the logo, so it stays calm.
     var calm = match && match.home ? { x: (-camX) - CALM, w: CALM * 2, y: -HILLS - camY } : null;
     if (L.color) g.fillStyle = L.color;
     for (var i = 0; i < n; i++) {
       var vy = L.v[0] + hash(i, 2, s) * (L.v[1] - L.v[0]);
       var y = mod(hash(i, 1, s) * span + t * vy + (L.sway ? Math.cos(t * 1.3 + i) * L.sway : 0), span) - 20;
-      var x = mod(hash(i, 3, s) * PW + t * vx * (0.8 + hash(i, 4, s) * 0.4) + (L.sway ? Math.sin(t * 0.9 + i) * L.sway : 0), PW);
+      var x = mod(hash(i, 3, s) * PW + tx * vx * (0.8 + hash(i, 4, s) * 0.4) + (L.sway ? Math.sin(t * 0.9 + i) * L.sway : 0), PW);
       var rx = Math.round(x), ry = Math.round(y);
       if (ry + camY >= groundY(rx + camX) - 1) continue;
       if (calm && ry < calm.y && rx > calm.x && rx < calm.x + calm.w && i % 5) continue;
@@ -2874,7 +3148,7 @@
     if (wy < -10 || wy > PH + 10) return;
     g.fillStyle = css(lift ? METAL : WOOD_D, 1);
     (lift ? WHEEL_S : WHEEL).forEach(function (q) { g.fillRect(sx + q[0], wy + q[1], 1, 1); });
-    var a = p.s * PXM / R;
+    var a = p.s * PXM / R + (match.home ? AT * 0.25 * (p.i ? -1 : 1) : 0);   // at home the wheels idle round slowly
     g.fillStyle = lift ? css(STEEL, 1.15) : css(WOOD, 1.1);
     for (var k = 0; k < (lift ? 3 : 4); k++) {
       var ang = a + k * Math.PI / (lift ? 3 : 4);
@@ -2888,6 +3162,7 @@
     vis.forEach(function (tile) {
       for (var k = 0; k < tile.spark.length; k += 2) {
         var x = tile.spark[k], y = tile.spark[k + 1];
+        if (match.home && behindMenu(x, y)) continue;   // the home screen keeps still behind its menu
         if ((t * 0.5 + hash(x, y, 3)) % 1 < 0.05) {
           var sx = x - camX, sy = y - camY;
           px(g, sx, sy - 1, 1, 3, '#fff'); px(g, sx - 1, sy, 3, 1, '#fff');
@@ -2954,6 +3229,7 @@
         }
         var sx = x - camX, sy = y - camY;
         if (sx < -12 || sx > PW + 12 || sy < -14 || sy > PH + 14) return;
+        if (match.home && behindMenu(r.x, r.y)) return;   // the home screen keeps still behind its menu
         drawCreature(g, r.type, sx, sy, t + r.ph, face);
       });
     });
