@@ -2698,7 +2698,7 @@
     var from = BD, before = WX;
     MinedDay.choose(key); applyWeather(); tiles.clear(); weatherLine();
     var dn = !!before.stars !== !!WX.stars ? (WX.stars ? 'dusk' : 'dawn') : '';
-    WXT = { bd: from, wx: before, at: performance.now(), dur: REDUCED ? 700 : dn ? 11000 : 7000, dn: dn, still: REDUCED };
+    WXT = { bd: from, wx: before, at: performance.now(), dur: REDUCED ? 500 : 2000, dn: dn, still: REDUCED };
     var wasWet = !!(before.puddles || before.key === 'hail' || before.key === 'ice');
     RAINBOW = !REDUCED && wasWet && !WX.fall && !WX.stars && (WX.sun || 0) >= 0.9 ? { at: WXT.at + WXT.dur * 0.45 } : null;
   }
