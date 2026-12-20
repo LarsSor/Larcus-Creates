@@ -34,7 +34,7 @@ grant select on table public.profiles to service_role;
 -- The leaderboard for a day (null = today). Anyone may look; signed in, you also
 -- get your own place and your friends are marked.
 -- {"day", "miners", "top": [{"rank", "name", "score", "veins", "me", "friend"}], "me": {...} or null,
---  "yesterday": {"name", "score"} or null}
+--  "playing", "progress": {"at", "of"} or null, "yesterday": {"name", "score"} or null}
 create or replace function public.mined_daily_board(p_day int default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -61,6 +61,10 @@ begin
                      from ranked where player in (select pal from pals) and rk > 25), '[]'::jsonb),
     'me', (select jsonb_build_object('rank', rk, 'name', name, 'score', score, 'veins', veins) from ranked where player = uid),
     'playing', exists (select 1 from public.daily_runs where day = d and player = uid and finished_at is null),
+    -- Your run in progress, for the menu's CONTINUE button: which prompt it's on (1-based) of how many.
+    'progress', (select jsonb_build_object('at', coalesce((r.ref->>'round')::int, 0) + 1,
+                   'of', case when jsonb_typeof(r.ref->'prompts') = 'array' then jsonb_array_length(r.ref->'prompts') else 7 end)
+                 from public.daily_runs r where r.day = d and r.player = uid and r.finished_at is null),
     'yesterday', (select jsonb_build_object('name', r.name, 'score', r.score) from public.daily_runs r
                   where r.day = d - 1 and r.finished_at is not null
                   order by r.score desc, r.veins desc, r.finished_at limit 1)

@@ -77,7 +77,11 @@
   };
 
   function labels() {
-    document.querySelectorAll('.sound-toggle').forEach(function (b) { b.textContent = 'Sound: ' + (Sfx.on ? 'on' : 'off'); });
+    document.querySelectorAll('.sound-toggle').forEach(function (b) {
+      if (b.classList.contains('icon-btn')) {   // the menu's icon button: crossed out when off
+        b.classList.toggle('off', !Sfx.on); b.setAttribute('aria-pressed', String(Sfx.on)); b.title = 'Sound: ' + (Sfx.on ? 'on' : 'off');
+      } else b.textContent = 'Sound: ' + (Sfx.on ? 'on' : 'off');
+    });
   }
   Sfx.toggle = function () {
     Sfx.on = !Sfx.on;

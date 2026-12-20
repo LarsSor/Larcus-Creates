@@ -121,10 +121,12 @@
   document.title = T.gameTitle + (T.subtitle ? ' - ' + T.subtitle : '');
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
-  // The weather above the mine right now (js/weather.js): new each visit, and after each match.
+  // The weather above the mine right now (js/weather.js), as a chip in the top bar: new each visit, and after each match.
   function weatherLine() {
-    var el = $('#weather-line'), w = window.MinedDay && MinedDay.weather();
-    if (el && w) el.textContent = 'Above the mine: ' + w.name;
+    var el = $('#weather-chip'), w = window.MinedDay && MinedDay.weather();
+    if (!el || !w) return;
+    el.innerHTML = '<span class="wx-ic" aria-hidden="true">' + (w.icon || '') + '\uFE0E</span><span class="wx-name">' + w.name + '</span>';
+    el.title = 'Above the mine: ' + w.name;
   }
   weatherLine();
 
@@ -392,10 +394,13 @@
     MOUNT = dim(C.mountain); HILL = WX.snowy ? rgb('#d3dde9') : dim(C.hill); PINE = dim(C.pine); CAP = dim('#eef4ff');
     GRASS = WX.snowy ? rgb('#eef4ff') : WX.icy ? rgb('#d2ebf8') : dim(C.grass);
     GRASS_D = WX.snowy ? rgb('#c3d0e2') : WX.icy ? rgb('#9cc3dc') : dim(C.grassDark);
+    // The clear column behind the home screen's logo (css: #logo is min(380px, 50vw) wide).
+    CALM = Math.ceil(Math.min(190, (window.innerWidth || 1280) * 0.25) / S) + 16;
   }
   var WATER = rgb(C.water), LAVA = rgb(C.lava), LAVA_HI = rgb('#ffd23f'), LAVA_D = rgb('#b3261a');
   var BONECOL = rgb('#e8dcc0'), ROOT = rgb('#3b2414'), FLAME = rgb('#ffcf5a'), METAL = rgb('#3a3d44');
   var WHITE = [255, 255, 255], CART = rgb('#7a4a2a'), SNOW = rgb('#eef4ff'), ROOF = rgb('#8e3b2a');
+  var STEEL = rgb('#7d8794'), ROPE_C = rgb(C.rope);
   var ICE = rgb('#d6f2ff'), GOLD = rgb('#e8a92a'), GOLD_HI = rgb('#fff1a0'), GEMS = [rgb('#ff3d5a'), rgb('#3d7bff'), rgb('#2ee68a')];
   var RSH = [0.6, 0.76, 0.9, 1.04];
   var BONE = ['X.....X', 'XXXXXXX', 'X.....X'];
@@ -565,16 +570,30 @@
   function mountH(x) { return 20 + noise(x / 60, 0.3, 5) * 36 + (noise(x / 17, 0.7, 5) - 0.5) * 8; }
   function skyPix(x, y, b) {
     var si, sx, ry;
-    // Headframes: the wooden towers over each shaft.
-    for (si = 0; si < 2; si++) {
-      sx = SHAFT_X[si]; ry = -y;
-      if (ry > 0 && ry <= 47 && Math.abs(x - sx) <= 16) {
-        var lx = sx - 15 + ry * 10 / 44, rx = sx + 15 - ry * 10 / 44;
-        if (ry <= 44 && (Math.abs(x - lx) < 1 || Math.abs(x - rx) < 1)) return setc(WOOD_D, 1);
-        if (ry <= 44 && ry % 11 === 5 && x > lx && x < rx) return setc(WOOD, 1.05);
-        if (ry <= 40 && ry % 11 > 5 && Math.abs((x - lx) - (ry % 11 - 5) * 2.6) < 0.8 && x < rx) return setc(WOOD_D, 0.8);
-        if (ry >= 44 && Math.abs(x - sx) <= 8) return setc(WOOD, ry === 47 ? 1.2 : 0.85);
-      }
+    // The wooden headframe over the first shaft.
+    sx = SHAFT_X[0]; ry = -y;
+    if (ry > 0 && ry <= 47 && Math.abs(x - sx) <= 16) {
+      var lx = sx - 15 + ry * 10 / 44, rx = sx + 15 - ry * 10 / 44;
+      if (ry <= 44 && (Math.abs(x - lx) < 1 || Math.abs(x - rx) < 1)) return setc(WOOD_D, 1);
+      if (ry <= 44 && ry % 11 === 5 && x > lx && x < rx) return setc(WOOD, 1.05);
+      if (ry <= 40 && ry % 11 > 5 && Math.abs((x - lx) - (ry % 11 - 5) * 2.6) < 0.8 && x < rx) return setc(WOOD_D, 0.8);
+      if (ry >= 44 && Math.abs(x - sx) <= 8) return setc(WOOD, ry === 47 ? 1.2 : 0.85);
+    }
+    // A smaller steel cart lift over the second shaft, with its winch house beside it.
+    sx = SHAFT_X[1];
+    if (ry > 0 && ry <= 32 && Math.abs(x - sx) <= 10) {
+      var lpx = x - sx;
+      if (ry >= 30) return setc(STEEL, ry === 32 ? 1.25 : 0.9);                              // top beam
+      if (Math.abs(lpx) === 8 || Math.abs(lpx) === 7) return setc(STEEL, lpx < 0 ? 1.1 : 0.85);   // two posts
+      if (Math.abs(lpx) < 7 && ry % 10 === 0) return setc(STEEL, 1);                          // rungs
+      var seg = ry % 10;
+      if (Math.abs(lpx) < 7 && (Math.abs(lpx - (seg * 1.4 - 7)) < 0.7 || Math.abs(-lpx - (seg * 1.4 - 7)) < 0.7)) return setc(STEEL, 0.7);   // X-bracing
+    }
+    if (ry > 0 && ry <= 8 && x >= sx + 11 && x <= sx + 19) {
+      if (ry >= 7) return setc(METAL, ry === 8 ? 1.3 : 1.1);                                  // roof
+      var wdx = x - (sx + 15), wdy = ry - 3.5;
+      if (wdx * wdx + wdy * wdy <= 5) return setc(ROPE_C, (wdx + wdy) & 1 ? 0.8 : 1);         // the winch drum
+      return setc(STEEL, ((x >> 1) & 1) ? 0.75 : 0.65);
     }
     // Little mine sheds beside the towers.
     var ax = Math.abs(x);
@@ -608,14 +627,41 @@
       if (y < -mh + 3 && mh > 44) return setc(CAP, 1);
       return setc(MOUNT, mountH(x + 1) > mh ? 1.1 : 0.85);
     }
-    if (y < -66 && y > -210) {
-      var cn = noise(x / 30, y / 10, 77) * 0.7 + noise(x / 9, y / 5, 78) * 0.3;
-      if (cn > CLOUDS) return setc(CLOUD, cn > CLOUDS + 0.05 ? 1 : 0.86);
-    }
     if (WX.stars && y < -60 && hash(x, y, 404) < 0.006) return setc(WHITE, 0.55 + hash(x, y, 405) * 0.45);
     var t = clamp((y + 210) / 210, 0, 1), qt = Math.floor(t * 7 + b - 0.5) / 7;
     mixc(SKY0, SKY1, clamp(qt, 0, 1));
+    if (y < -66 && y > -214) cloudPix(x, y);
   }
+  /*
+    Clouds: a few soft puffs in three bands, each a flat-bottomed clump of three
+    ovals with a dithered edge. None in the column behind the logo (CALM), so
+    the logo sits on clear sky. Overcast weather fills more cells, never all.
+  */
+  var CLOUD_BANDS = [[-92, 0], [-138, 23], [-186, 47]], CLOUD_W = 76, CALM = 90;
+  function cloudPix(x, y) {
+    var P = clamp((0.86 - CLOUDS) * 1.4, 0.1, 0.42);
+    for (var j = 0; j < CLOUD_BANDS.length; j++) {
+      var cy0 = CLOUD_BANDS[j][0], off = CLOUD_BANDS[j][1];
+      if (Math.abs(y - cy0) > 12) continue;
+      var c = Math.floor((x + off) / CLOUD_W);
+      for (var n = c - 1; n <= c + 1; n++) {
+        if (hash(n, j, 91) >= P) continue;
+        var w = 13 + Math.floor(hash(n, j, 92) * 12), h = 4 + Math.floor(hash(n, j, 93) * 3);
+        var cx = n * CLOUD_W - off + 18 + Math.floor(hash(n, j, 94) * (CLOUD_W - 36)), cy = cy0 + Math.floor((hash(n, j, 95) - 0.5) * 8);
+        if (Math.abs(cx) - w * 1.5 < CALM) continue;
+        var dy = y - cy;
+        if (dy > h * 0.55) continue;                                    // flat bottom
+        var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
+        if (e >= 1) continue;
+        var k = dy > 1 ? 0.92 : dy < -h * 0.4 ? 1.03 : 1;              // shaded underside, bright top
+        if (e < 0.6) { PC[0] = lerp(PC[0], CLOUD[0] * k, 0.9); PC[1] = lerp(PC[1], CLOUD[1] * k, 0.9); PC[2] = lerp(PC[2], CLOUD[2] * k, 0.9); }
+        else if ((x + y) & 1) { PC[0] = lerp(PC[0], CLOUD[0], 0.55); PC[1] = lerp(PC[1], CLOUD[1], 0.55); PC[2] = lerp(PC[2], CLOUD[2], 0.55); }
+        else { PC[0] = lerp(PC[0], CLOUD[0], 0.25); PC[1] = lerp(PC[1], CLOUD[1], 0.25); PC[2] = lerp(PC[2], CLOUD[2], 0.25); }
+        return;
+      }
+    }
+  }
+  function oval(dx, dy, rx, ry) { return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry); }
 
   function rockPix(x, y, k, open, Ld, b, s, tile) {
     var d = y - groundY(x);
@@ -2289,7 +2335,7 @@
     ox.setTransform(DPR, 0, 0, DPR, 0, 0); ox.clearRect(0, 0, VW, VH);
     var vis = drawTiles(g);
     var P = match.players;
-    if (WX.aurora) drawAurora(g, t);
+    if (WX.aurora) drawAurora(g, REDUCED ? 0 : t);
     P.forEach(function (p) { drawHeadgear(g, p); });
     drawSparkles(g, vis, t);
     drawRoamers(g, vis, t);
@@ -2374,7 +2420,7 @@
     for (var k in glowA) { var goal = glowKey === k ? 1 : 0; glowA[k] = REDUCED ? goal : glowA[k] + (goal - glowA[k]) * Math.min(1, dt * 5); }
     for (var key in glowA) {
       var a = glowA[key]; if (a < 0.01) continue;
-      var spots = key === 'daily' ? [[SHAFT_X[0], -40, 46]] : key === 'ranked' ? [[SHAFT_X[1], -40, 46]] :
+      var spots = key === 'daily' ? [[SHAFT_X[0], -40, 46]] : key === 'ranked' ? [[SHAFT_X[1], -26, 34]] :
         key === 'quick' ? [[SHAFT_X[0], -12, 30], [SHAFT_X[1], -12, 30]] : [[SHAFT_X[0], -14, 22], [SHAFT_X[1], -14, 22]];
       spots.forEach(function (sp) {
         var x = (sp[0] - camX) * S, y = (sp[1] - camY) * S, r = sp[2] * S;
@@ -2404,13 +2450,16 @@
     if (camY > 8) return;
     var sky = clamp(-camY, 0, PH), i, x, y;   // sky = screen rows above the grass line
     if (sky <= 0) return;
+    if (REDUCED) t = 0;   // reduced motion: the weather holds still (no falling, no flashes)
     if (WX.tornado) drawTornado(g, t);
     if (WX.meteors) drawMeteors(g, t, sky);
     (WX.fall || []).forEach(function (L, li) { drawFall(g, L, li, t); });
     if (WX.puddles || WX.prints || WX.glints || WX.splash) drawGround(g, t);
     if (WX.haze) {
-      var hz = WX.haze, ha = hz[3] * (0.85 + Math.sin(t * 0.7) * 0.15);
-      g.fillStyle = 'rgba(' + hz[0] + ',' + hz[1] + ',' + hz[2] + ',' + ha.toFixed(3) + ')'; g.fillRect(0, 0, PW, sky);
+      // A light haze, thickest near the ground, thinnest up where the logo sits.
+      var hz = WX.haze, ha = hz[3] * (0.85 + Math.sin(t * 0.7) * 0.15), hg = g.createLinearGradient(0, 0, 0, sky), hc = 'rgba(' + hz[0] + ',' + hz[1] + ',' + hz[2] + ',';
+      hg.addColorStop(0, hc + (ha * 0.25).toFixed(3) + ')'); hg.addColorStop(1, hc + ha.toFixed(3) + ')');
+      g.fillStyle = hg; g.fillRect(0, 0, PW, sky);
     }
     if (WX.fog) {
       for (y = Math.max(0, sky - 70); y < sky; y += 2) {
@@ -2447,6 +2496,8 @@
   // One layer of rain, snow, hail, sand or leaves.
   function drawFall(g, L, li, t) {
     var n = Math.round(L.n * PW / 300), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7;
+    // At home, only a few flakes cross the column behind the logo, so it stays calm.
+    var calm = match && match.home ? { x: (-camX) - CALM, w: CALM * 2, y: -HILLS - camY } : null;
     if (L.color) g.fillStyle = L.color;
     for (var i = 0; i < n; i++) {
       var vy = L.v[0] + hash(i, 2, s) * (L.v[1] - L.v[0]);
@@ -2454,6 +2505,7 @@
       var x = mod(hash(i, 3, s) * PW + t * vx * (0.8 + hash(i, 4, s) * 0.4) + (L.sway ? Math.sin(t * 0.9 + i) * L.sway : 0), PW);
       var rx = Math.round(x), ry = Math.round(y);
       if (ry + camY >= groundY(rx + camX) - 1) continue;
+      if (calm && ry < calm.y && rx > calm.x && rx < calm.x + calm.w && i % 5) continue;
       if (L.colors) g.fillStyle = L.colors[i % L.colors.length];
       if (L.len > 1) {
         var m = Math.hypot(vx, vy) || 1, dx = vx / m, dy = vy / m;
@@ -2562,25 +2614,26 @@
   function css(c, k) { return 'rgb(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ')'; }
 
   // Winding wheel on top of each headframe, plus the rope down to the cage.
-  var WHEEL = [];
-  (function () {
-    for (var dy = -6; dy <= 6; dy++) for (var dx = -6; dx <= 6; dx++) {
-      var d = Math.round(Math.sqrt(dx * dx + dy * dy));
-      if (d === 6) WHEEL.push([dx, dy]);
-    }
-  })();
+  // (The second shaft has the smaller steel cart lift, so a smaller steel wheel, lower down.)
+  function ring(R) {
+    var out = [];
+    for (var dy = -R; dy <= R; dy++) for (var dx = -R; dx <= R; dx++) if (Math.round(Math.sqrt(dx * dx + dy * dy)) === R) out.push([dx, dy]);
+    return out;
+  }
+  var WHEEL = ring(6), WHEEL_S = ring(4);
   function drawHeadgear(g, p) {
-    var sx = SHAFT_X[p.i] - camX, wy = -52 - camY, cy = cageY(p) - camY;
-    var top = Math.max(wy + 6, -1);
+    var lift = p.i === 1, R = lift ? 4 : 6;
+    var sx = SHAFT_X[p.i] - camX, wy = (lift ? -36 : -52) - camY, cy = cageY(p) - camY;
+    var top = Math.max(wy + R, -1);
     if (cy - 20 > top) px(g, sx, top, 1, cy - 20 - top, ROPE);
     if (wy < -10 || wy > PH + 10) return;
-    g.fillStyle = css(WOOD_D, 1);
-    WHEEL.forEach(function (q) { g.fillRect(sx + q[0], wy + q[1], 1, 1); });
-    var a = p.s * PXM / 6;
-    g.fillStyle = css(WOOD, 1.1);
-    for (var k = 0; k < 4; k++) {
-      var ang = a + k * Math.PI / 4;
-      for (var r = -5; r <= 5; r++) g.fillRect(sx + Math.round(Math.cos(ang) * r), wy + Math.round(Math.sin(ang) * r), 1, 1);
+    g.fillStyle = css(lift ? METAL : WOOD_D, 1);
+    (lift ? WHEEL_S : WHEEL).forEach(function (q) { g.fillRect(sx + q[0], wy + q[1], 1, 1); });
+    var a = p.s * PXM / R;
+    g.fillStyle = lift ? css(STEEL, 1.15) : css(WOOD, 1.1);
+    for (var k = 0; k < (lift ? 3 : 4); k++) {
+      var ang = a + k * Math.PI / (lift ? 3 : 4);
+      for (var r = 1 - R; r <= R - 1; r++) g.fillRect(sx + Math.round(Math.cos(ang) * r), wy + Math.round(Math.sin(ang) * r), 1, 1);
     }
     px(g, sx, wy, 1, 1, '#222');
   }

@@ -42,11 +42,19 @@
       bar.innerHTML = '<span class="acct-note">Playing as guest · progress saved on this device only</span>' +
         '<button class="small" id="acct-signin">Sign in to save</button>';
     } else {
-      bar.innerHTML = '<span class="acct-name">' + esc(name || 'Miner') + '</span>' +
-        '<span class="acct-note ' + status + '">' + (STATUS[status] || '') + '</span>' +
-        '<button class="small" id="acct-friends">Friends<span class="fr-badge hidden"></span></button>' +
-        '<button class="small link" id="acct-rename">Change name</button>' +
-        '<button class="small link" id="acct-signout">Sign out</button>';
+      // One profile button with your name; it opens a small menu (keyboard: arrows, Esc).
+      var wasOpen = menuOpen(), focusIn = bar.contains(document.activeElement) && document.activeElement.id;
+      bar.innerHTML = '<div class="profile">' +
+          '<button class="chip profile-btn" id="acct-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acct-menu">' +
+            '<span class="acct-name">' + esc(name || 'Miner') + '</span><span class="fr-badge hidden"></span><i class="caret" aria-hidden="true"></i></button>' +
+          '<div class="profile-menu" id="acct-menu" role="menu" aria-labelledby="acct-menu-btn" hidden>' +
+            '<button role="menuitem" type="button" tabindex="-1" id="acct-friends">Friends<span class="fr-badge hidden"></span></button>' +
+            '<button role="menuitem" type="button" tabindex="-1" id="acct-rename">Change name</button>' +
+            '<button role="menuitem" type="button" tabindex="-1" id="acct-signout">Sign out</button>' +
+          '</div></div>' +
+        '<span class="acct-note ' + status + '">' + (STATUS[status] || '') + '</span>';
+      if (wasOpen) setMenu(true);
+      if (focusIn && document.getElementById(focusIn)) document.getElementById(focusIn).focus();
     }
     var n1 = $('#name1');
     if (n1) {
@@ -55,9 +63,36 @@
       if (user && name) n1.value = name;
     }
   }
+  // ---- The profile menu ----
+  function menuEl() { return $('#acct-menu'); }
+  function menuOpen() { var m = menuEl(); return !!m && !m.hidden; }
+  function menuItems() { var m = menuEl(); return m ? Array.prototype.slice.call(m.querySelectorAll('[role="menuitem"]')) : []; }
+  function setMenu(open, focus) {
+    var m = menuEl(), btn = $('#acct-menu-btn'); if (!m || !btn) return;
+    m.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+    if (open && focus === 'first') menuItems()[0].focus();
+    if (open && focus === 'last') menuItems().slice(-1)[0].focus();
+    if (!open && focus === 'button') btn.focus();
+  }
+  bar.addEventListener('keydown', function (e) {
+    var m = menuEl(); if (!m) return;
+    var onBtn = e.target.id === 'acct-menu-btn', items = menuItems(), i = items.indexOf(e.target);
+    if (onBtn && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { setMenu(true, e.key === 'ArrowDown' ? 'first' : 'last'); }
+    else if (i >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    else if (i >= 0 && (e.key === 'Home' || e.key === 'End')) items[e.key === 'Home' ? 0 : items.length - 1].focus();
+    else if (e.key === 'Escape' && menuOpen()) setMenu(false, 'button');
+    else if (e.key === 'Tab' && i >= 0) { setMenu(false); return; }   // let Tab move on, closing the menu
+    else return;
+    e.preventDefault(); e.stopPropagation();   // (keeps the home screen's arrow keys out of the menu)
+  });
+  document.addEventListener('pointerdown', function (e) { if (menuOpen() && !e.target.closest('.profile')) setMenu(false); });
+  bar.addEventListener('focusout', function (e) { if (menuOpen() && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.profile'))) setTimeout(function () { if (!bar.contains(document.activeElement)) setMenu(false); }, 0); });
+
   bar.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     Chip.blip();
+    if (b.id === 'acct-menu-btn') { setMenu(!menuOpen(), e.detail === 0 ? 'first' : null); return; }   // opened by keyboard: focus the first item
+    if (b.getAttribute('role') === 'menuitem') setMenu(false, 'button');
     if (b.id === 'acct-signin') openModal('signin');
     else if (b.id === 'acct-rename') openModal('name');
     else if (b.id === 'acct-signout') signOut();

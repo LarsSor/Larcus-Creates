@@ -7,7 +7,8 @@
   runs go on today's leaderboard (supabase/daily.sql), which anyone can see.
   A new mineshaft opens at midnight Eastern time.
 
-  This file: the note under the Match buttons and the leaderboard panel.
+  This file: the note under the Match buttons, the line under the menu's Daily
+  button (and its CONTINUE label), and the leaderboard panel.
   Opening the panel from anywhere: document.dispatchEvent(new CustomEvent('mined:daily')).
 */
 (function () {
@@ -37,21 +38,24 @@
       : '<b>Daily Mineshaft:</b> everyone digs the same 7 prompts, one run a day, racing today\'s leader.';
     note.innerHTML += '<button class="small link" data-db="open" type="button">Leaderboard</button>';
   }
-  // ---- The strip on the menu: today's mineshaft at a glance ----
-  var strip = $('#daily-strip');
+  // ---- On the menu: one line under the Daily button, and CONTINUE on it while your run is going ----
+  var status = $('#daily-status'), label = $('#daily-label'), sub = $('#daily-sub');
+  var SUB = sub ? sub.textContent : '';
   function drawStrip() {
-    if (!strip) return;
-    var b = last;
-    if (!b) { strip.classList.add('hidden'); return; }
+    var b = last, going = !!(b && Cloud.user() && !b.me && b.playing);
+    if (label) label.textContent = going ? 'Continue' : 'Daily';
+    var btn = $('#daily-go'); if (btn) btn.classList.toggle('going', going);
+    if (sub) {
+      var pr = going && b.progress;   // {at, of} once supabase/daily.sql has it; until then just "your run is still going"
+      sub.textContent = going ? (pr && pr.at ? 'prompt ' + Math.min(pr.at, pr.of) + ' of ' + pr.of + ' · pick up where you left off' : 'your run is still going: pick it up where you left off') : SUB;
+    }
+    if (!status) return;
+    if (!b) { status.innerHTML = ''; return; }
     var lead = b.top[0], me = b.me, line;
     if (me) line = 'You: <b>' + me.score + ' pts, #' + me.rank + '</b> of ' + b.miners + (lead && !lead.me ? ' · leader ' + esc(lead.name) + ' ' + lead.score : me.rank === 1 ? ' · you\'re on top!' : '');
     else if (lead) line = b.miners + ' miner' + (b.miners === 1 ? '' : 's') + ' today · leader <b>' + esc(lead.name) + ' ' + lead.score + ' pts</b>';
     else line = 'Nobody has finished today\'s run yet. Set the pace!';
-    var dig = Cloud.user() && !me;
-    strip.innerHTML = '<div class="ds-text"><div class="ds-title">⛏ Daily Mineshaft</div><div class="ds-line">' + line + '</div></div>' +
-      '<div class="ds-btns">' + (dig ? '<button class="small ds-dig" data-db="play" type="button">' + (b.playing ? 'Continue my run' : 'Dig today\'s run') + '</button>' : '') +
-      '<button class="small" data-db="open" type="button">Leaderboard</button></div>';
-    strip.classList.remove('hidden');
+    status.innerHTML = line;
   }
   function load() {
     return Cloud.board().then(function (b) { if (b) last = b; drawNote(); drawStrip(); return b; });

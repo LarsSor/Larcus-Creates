@@ -60,10 +60,9 @@
   }
 
   function badge() {
-    var b = document.querySelector('#acct-friends .fr-badge');
-    if (!b) return;
+    // On Friends in the profile menu, and on the profile button so you see it with the menu shut.
     var n = state.incoming.length + state.challenges.length;
-    b.textContent = n; b.classList.toggle('hidden', !n);
+    document.querySelectorAll('#account .fr-badge').forEach(function (b) { b.textContent = n; b.classList.toggle('hidden', !n); });
   }
 
   // ---- The panel ----

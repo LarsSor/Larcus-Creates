@@ -281,7 +281,11 @@
     }
   };
   function labels() {
-    document.querySelectorAll('.music-toggle').forEach(function (b) { b.textContent = 'Music: ' + (M.on ? 'on' : 'off'); });
+    document.querySelectorAll('.music-toggle').forEach(function (b) {
+      if (b.classList.contains('icon-btn')) {   // the menu's icon button: crossed out when off
+        b.classList.toggle('off', !M.on); b.setAttribute('aria-pressed', String(M.on)); b.title = 'Music: ' + (M.on ? 'on' : 'off');
+      } else b.textContent = 'Music: ' + (M.on ? 'on' : 'off');
+    });
   }
   document.querySelectorAll('.music-toggle').forEach(function (b) { b.addEventListener('click', Music.toggle); });
   labels();
