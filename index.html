@@ -26,7 +26,10 @@
         <div class="top-right">
           <button id="open-shop" class="chip tb-btn" type="button" aria-label="Trading Post"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 0h2v1h1v1H3V1h1zM3 2h4v1h1v1h1v4H8v1H2V8H1V4h1V3h1z" fill="#c08a4a"/><path d="M4 4h2v1H4zM3 5h1v1H3zM6 5h1v1H6zM4 6h2v1H4z" fill="#ffd23f"/></svg><span class="tb-label">Trading Post</span></button>
           <button class="chip tb-btn" type="button" data-db="open" aria-label="Leaderboard"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h6v4H7v1H6v2h2v1H2V8h2V6H3V5H2zM0 2h2v1H1v1h1v1H0zM8 2h2v3H8V4h1V3H8z" fill="#ffd23f"/></svg><span class="tb-label">Leaderboard</span></button>
-          <span id="weather-chip" class="chip wx-chip"></span>
+          <div class="wx-pick">
+            <button id="weather-chip" class="chip wx-chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="wx-menu"></button>
+            <div class="profile-menu wx-menu" id="wx-menu" role="menu" aria-labelledby="weather-chip" hidden></div>
+          </div>
           <!-- Icon toggles: js/sfx.js and js/music.js set .off, aria-pressed and the label -->
           <button class="chip icon-btn sound-toggle" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 3h2v4H1zM3 3h1V2h1V1h1v8H5V8H4V7H3zM7 4h1v2H7zM8 2h1v1H8zM9 3h1v4H9zM8 7h1v1H8z" fill="currentColor"/><path class="x" d="M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM7 7h1v1H7zM8 8h1v1H8zM9 9h1v1H9z"/></svg></button>
           <button class="chip icon-btn music-toggle" type="button" aria-label="Music" aria-pressed="true"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 1h6v2H5v5H4v1H1V8H0V7h1V6h3V3H3zM8 3h1v4H8v1H7v1H5V8h1V7h2z" fill="currentColor"/><path class="x" d="M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM7 7h1v1H7zM8 8h1v1H8zM9 9h1v1H9z"/></svg></button>

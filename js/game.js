@@ -122,13 +122,57 @@
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
   // The weather above the mine right now (js/weather.js), as a chip in the top bar: new each visit, and after each match.
+  // The chip opens a menu to pick any weather; the sky then changes over smoothly (setWeather, 8e).
   function weatherLine() {
     var el = $('#weather-chip'), w = window.MinedDay && MinedDay.weather();
     if (!el || !w) return;
-    el.innerHTML = '<span class="wx-ic" aria-hidden="true">' + (w.icon || '') + '\uFE0E</span><span class="wx-name">' + w.name + '</span>';
-    el.title = 'Above the mine: ' + w.name;
+    el.innerHTML = '<span class="wx-ic" aria-hidden="true">' + (w.icon || '') + '\uFE0E</span><span class="wx-name">' + w.name + '</span><i class="caret" aria-hidden="true"></i>';
+    el.title = 'Above the mine: ' + w.name + '. Change the weather';
+    el.setAttribute('aria-label', 'Weather: ' + w.name + '. Change the weather');
   }
   weatherLine();
+  (function weatherPicker() {
+    var btn = $('#weather-chip'), menu = $('#wx-menu');
+    if (!btn || !menu || !window.MinedDay || !MinedDay.kinds) return;
+    function items() { return Array.prototype.slice.call(menu.querySelectorAll('[role="menuitemradio"]')); }
+    function isOpen() { return !menu.hidden; }
+    function fill() {
+      var K = MinedDay.kinds, cur = (MinedDay.weather() || {}).key;
+      menu.innerHTML = '<div class="wx-head" aria-hidden="true">Change the weather</div>' + Object.keys(K).map(function (k) {
+        return '<button type="button" role="menuitemradio" tabindex="-1" data-wx="' + k + '" aria-checked="' + (k === cur) + '">' +
+          '<span class="wx-ic" aria-hidden="true">' + K[k].icon + '\uFE0E</span>' + K[k].name + '</button>';
+      }).join('');
+    }
+    function set(open, focus) {
+      if (open) fill();
+      menu.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+      var it = items(), cur = it.filter(function (b) { return b.getAttribute('aria-checked') === 'true'; })[0];
+      if (open && focus) (focus === 'last' ? it[it.length - 1] : focus === 'first' ? it[0] : cur || it[0]).focus();
+      if (!open && focus === 'button') btn.focus();
+    }
+    btn.addEventListener('click', function (e) { if (window.Chip) Chip.blip(); set(!isOpen(), e.detail === 0 ? 'current' : null); });
+    menu.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-wx]'); if (!b) return;
+      if (window.Chip) Chip.blip();
+      set(false, 'button');
+      setWeather(b.getAttribute('data-wx'));
+    });
+    btn.parentNode.addEventListener('keydown', function (e) {
+      var it = items(), i = it.indexOf(e.target), onBtn = e.target === btn, cols = 2;
+      if (onBtn && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) set(true, e.key === 'ArrowDown' ? 'current' : 'last');
+      else if (i >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) it[(i + (e.key === 'ArrowDown' ? cols : it.length - cols) + it.length) % it.length].focus();
+      else if (i >= 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) it[(i + (e.key === 'ArrowRight' ? 1 : it.length - 1)) % it.length].focus();
+      else if (i >= 0 && (e.key === 'Home' || e.key === 'End')) it[e.key === 'Home' ? 0 : it.length - 1].focus();
+      else if (e.key === 'Escape' && isOpen()) set(false, 'button');
+      else if (e.key === 'Tab' && i >= 0) { set(false); return; }
+      else return;
+      e.preventDefault(); e.stopPropagation();   // (keeps the home screen's arrow keys out of the menu)
+    });
+    document.addEventListener('pointerdown', function (e) { if (isOpen() && !e.target.closest('.wx-pick')) set(false); });
+    btn.parentNode.addEventListener('focusout', function (e) {
+      if (isOpen() && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.wx-pick'))) setTimeout(function () { if (!btn.parentNode.contains(document.activeElement)) set(false); }, 0);
+    });
+  })();
 
   document.querySelectorAll('.group').forEach(function (g) {
     g.addEventListener('click', function (e) {
@@ -2288,8 +2332,10 @@
     ox.setTransform(DPR, 0, 0, DPR, 0, 0); ox.clearRect(0, 0, VW, VH);
     if (!atHome) PAR = null;   // parallax is for the home screen only
     AT = REDUCED ? 0 : now / 1000;   // the scenery's own clock: clouds, stars, trees, fog
+    wxStep(now);                      // how far a change of weather has got (8e)
     drawBackdrop(g, t, AT);
     var vis = drawTiles(g);
+    drawGrassChange(g);
     drawTrees(g);
     var P = match.players;
     P.forEach(function (p) { drawHeadgear(g, p); });
@@ -2334,6 +2380,7 @@
     if (crossfade && world) snapshot();
     if (newWeather && window.MinedDay && MinedDay.reroll) MinedDay.reroll();
     world = makeWorld((Math.random() * 1e9) | 0); world.fresh = true;
+    WXT = null; if (newWeather) RAINBOW = null;
     applyWeather(); tiles.clear(); weatherLine();
     var m = { id: -1, home: true, local: false, round: null, state: 'home', t: 0, fx: [], pops: [], shows: [], streaks: [], flash: 0, shake: 0, banner: null };
     m.players = [makePlayer(0, '', false), makePlayer(1, '', true)];
@@ -2458,47 +2505,64 @@
         }
       }
     });
-    // The sun (the moon at night), low in the sky to one side of the logo, with a faint glow.
-    if (sunK > 0.02) {
-      var sg = sky.getContext('2d'), side = hash(world.seed, 3, 17) < 0.5 ? -1 : 1;
-      var sx = side * Math.min(CALM + 36, PW / 2 - 18), sy = Math.abs(sx) < CALM + 8 ? -74 : -104, R = night ? 5 : 7;
-      var cx = sx - XL, cy = sy - YT, gc = night ? '200,214,255' : '255,236,190', gr = sg.createRadialGradient(cx, cy, 0, cx, cy, R * 9);
-      gr.addColorStop(0, 'rgba(' + gc + ',' + (0.42 * Math.min(1, sunK)).toFixed(3) + ')');
-      gr.addColorStop(0.35, 'rgba(' + gc + ',' + (0.15 * Math.min(1, sunK)).toFixed(3) + ')');
-      gr.addColorStop(1, 'rgba(' + gc + ',0)');
-      sg.fillStyle = gr; sg.fillRect(cx - R * 9, cy - R * 9, R * 18, R * 18);
-      for (var dy = -R; dy <= R; dy++) for (var dx = -R; dx <= R; dx++) {
-        if (dx * dx + dy * dy > R * R + R * 0.6) continue;
-        if (night && (dx - 3) * (dx - 3) + (dy + 1) * (dy + 1) <= R * R * 0.75) continue;   // the moon is a crescent
-        sg.fillStyle = night ? 'rgba(238,242,255,.95)' : 'rgba(255,248,224,' + Math.min(1, 0.35 + sunK * 0.65).toFixed(2) + ')';
-        sg.fillRect(cx + dx, cy + dy, 1, 1);
-      }
-    }
+    // The sun (the moon at night) is drawn each frame (drawSun) so it can set and rise when the weather changes:
+    // low in the sky to one side of the logo, the moon on the other side.
+    var side = hash(world.seed, 3, 17) < 0.5 ? -1 : 1, sunX = side * Math.min(CALM + 36, PW / 2 - 18);
+    var sun = { x: night ? -sunX : sunX, y: Math.abs(sunX) < CALM + 8 ? -74 : -104, R: night ? 5 : 7, night: night, k: sunK > 0.02 ? sunK : 0, side: side };
 
-    // 1 and 3. Clouds: flat-bottomed clumps of three ovals with a dithered edge, each its own little
-    // sprite so it can drift (drawClouds). They fade out before they reach the logo (CALM).
+    // 1 and 3. Clouds: each a heap of round puffs (bigger in the middle, a few more on top of the big ones),
+    // flat underneath, lit from the sun's side: a bright rim, soft creases where one puff sits in front of
+    // another, and a cool shaded belly (heavy and dark in wet weather). Four or five tones, dithered.
+    // Each is its own little sprite so it can drift (drawClouds); they fade out before the logo (CALM).
+    var heavy = clamp((0.6 - CLOUDS) * 7, 0, 1), LX = side * 0.45, LY = -0.89;
     function clouds(bands, P, wr, hr, haze, crisp, speed) {
       var col = mix3(CLOUD, HOR, haze), L0 = XL - 140, span = W + 280, out = [];
+      var hi = mix3(col, mix3(WHITE, HOR, haze), crisp ? 0.55 : 0.3);
+      var mid = mix3(col, mix3(SKY0, SKY1, 0.5), 0.22 + heavy * 0.1);
+      var low = mix3(mix3(col, SKY0, 0.5 + heavy * 0.15), [24, 26, 40], 0.12 + heavy * 0.3);
+      var deep = mix3(low, [16, 18, 30], 0.2 + heavy * 0.25);
+      var PAL = [deep, low, mid, col, hi];
       bands.forEach(function (bd) {
         var cy0 = bd[0], off = bd[1], cw = bd[2], salt = bd[3];
         for (var n = Math.floor((L0 + off) / cw); n <= Math.floor((L0 + span + off) / cw); n++) {
           if (hash(n, salt, 91) >= P) continue;
           var w = wr[0] + Math.floor(hash(n, salt, 92) * wr[1]), h = hr[0] + Math.floor(hash(n, salt, 93) * hr[1]);
           var cx = n * cw - off + Math.floor(cw * 0.2 + hash(n, salt, 94) * cw * 0.6), cy = cy0 + Math.floor((hash(n, salt, 95) - 0.5) * 8);
-          var cwid = w * 4 + 4, chei = h * 2 + 6, ox0 = cx - 2 * w - 2, oy0 = cy - h - 3;
+          var hw = w * 2, np = crisp ? 4 + Math.floor(w / 6) : 3 + Math.floor(w / 3), spread = hw * (crisp ? 0.7 : 0.75), puffs = [], i, u, r;
+          for (i = 0; i < np; i++) {   // a row of puffs, biggest in the middle, overlapping
+            u = i / (np - 1);
+            r = h * (crisp ? 0.8 + 1.0 * Math.sin(Math.PI * (0.1 + 0.8 * u)) : 1 + 0.8 * Math.sin(Math.PI * u)) * (0.85 + hash(n, salt * 13 + i, 96) * 0.35);
+            puffs.push({ x: (u - 0.5) * 2 * spread + (hash(n, salt * 13 + i, 97) - 0.5) * hw * 0.1, y: -r * (crisp ? 0.5 : 0.35) + (hash(n, salt * 13 + i, 98) - 0.5) * 2, r: r });
+          }
+          if (crisp) for (i = 0; i <= Math.floor(np / 2); i++) {   // a second row piled on top: the cauliflower head
+            r = h * (0.8 + hash(n, salt * 17 + i, 99) * 0.5);
+            puffs.push({ x: (hash(n, salt * 17 + i, 100) - 0.5) * hw * 0.8, y: -h * 1.1 - hash(n, salt * 17 + i, 101) * h * 0.4, r: r });
+          }
+          var base = Math.round(h * 0.4), x0 = 1e9, x1 = -1e9, y0 = 1e9;
+          puffs.forEach(function (p) { x0 = Math.min(x0, p.x - p.r); x1 = Math.max(x1, p.x + p.r); y0 = Math.min(y0, p.y - p.r); });
+          x0 = Math.floor(x0) - 1; x1 = Math.ceil(x1) + 1; y0 = Math.floor(y0) - 1;
+          var cwid = x1 - x0 + 1, chei = base - y0 + 2;
           var c = canvasOf(cwid, chei), g2 = c.getContext('2d'), im = g2.createImageData(cwid, chei), d = im.data;
-          for (var y = cy - h - 2; y <= cy + h; y++) for (var x = cx - w * 2; x <= cx + w * 2; x++) {
-            var dy = y - cy; if (dy > h * 0.55) continue;   // flat bottom
-            var e = Math.min(oval(x - cx, dy, w, h), oval(x - cx + w * 0.55, dy - 1, w * 0.55, h * 0.75), oval(x - cx - w * 0.6, dy - 1, w * 0.5, h * 0.7));
-            if (e >= 1) continue;
-            var a, k = 1;
-            if (e < 0.6) { a = crisp ? 0.96 : 0.5; if (crisp) k = dy > 1 ? 0.88 : dy < -h * 0.4 ? 1.04 : 1; }   // shaded underside, bright top
-            else a = ((x + y) & 1) ? (crisp ? 0.6 : 0.3) : (crisp ? 0.25 : 0.12);
-            var q = ((y - oy0) * cwid + (x - ox0)) * 4;
-            d[q] = Math.min(255, col[0] * k); d[q + 1] = Math.min(255, col[1] * k); d[q + 2] = Math.min(255, col[2] * k); d[q + 3] = a * 255;
+          for (var yy = y0; yy <= base; yy++) for (var xx = x0; xx <= x1; xx++) {
+            var best = -1e9, dom = null, j, p, dep;
+            for (j = 0; j < puffs.length; j++) { p = puffs[j]; dep = p.r - Math.hypot(xx - p.x, yy - p.y); if (dep > best) { best = dep; dom = p; } }
+            if (best <= 0) continue;
+            var nx = (xx - dom.x) / dom.r, ny = (yy - dom.y) / dom.r, lit = nx * LX + ny * LY, v = (yy - y0) / (base - y0);
+            var tone = 0.58 + 0.36 * lit - (0.5 + heavy * 0.35) * v * v + Math.min(0.12, best / dom.r * 0.2);
+            for (j = 0; j < puffs.length; j++) {   // a crease just below a puff that sits in front
+              p = puffs[j]; if (p === dom || p.y >= dom.y) continue;
+              dep = p.r - Math.hypot(xx - p.x, yy - p.y);
+              if (dep > -1.4 && dep <= 0) { tone -= 0.16; break; }
+            }
+            if (best < 1.3 && lit > 0.15) tone += 0.3;   // the bright rim facing the sun
+            if (yy >= base) tone -= 0.12;                 // the flat underside
+            var lv = clamp(Math.round(tone * 4 + (bay(xx, yy) - 0.5) * 0.9), crisp ? 0 : 1, 4), cc = PAL[lv];
+            var q = ((yy - y0) * cwid + (xx - x0)) * 4;
+            d[q] = cc[0]; d[q + 1] = cc[1]; d[q + 2] = cc[2];
+            d[q + 3] = 255 * (crisp ? (yy >= base && ((xx + yy) & 1) ? 0.8 : 0.97) : 0.42 + lv * 0.07);
           }
           g2.putImageData(im, 0, 0);
-          out.push({ c: c, x: cx, y: oy0, w: w, ox: cx - ox0 });
+          out.push({ c: c, x: cx, y: cy + y0, w: w, ox: -x0 });
         }
       });
       return { clouds: out, L0: L0, span: span, speed: speed };
@@ -2538,35 +2602,216 @@
         for (var ty = 0; ty < th; ty++) { var half = Math.floor(ty * 0.45); for (x = tcx - half; x <= tcx + half; x++) put(d, x, base - th + ty, TREE, 255); }
       }
     });
-    return { pw: PW, ph: PH, xl: XL, yt: YT, top: 'rgb(' + SKY0.map(Math.round).join(',') + ')', stars: stars, layers: [sky, farClouds, mountains, nearClouds, hills] };
+    return { pw: PW, ph: PH, xl: XL, yt: YT, w: W, h: H, top: 'rgb(' + SKY0.map(Math.round).join(',') + ')', stars: stars, sun: sun, wx: WX,
+      grass: [GRASS, GRASS_D], pine: PINE, layers: [sky, farClouds, mountains, nearClouds, hills] };
   }
   // Drawn first, behind the tiles, whenever any sky is on screen. T: the clock for drifting and twinkling (still with reduced motion).
+  // While the weather is changing (8e) the old sky is drawn first and the new one comes in over it, layer by layer.
   function drawBackdrop(g, t, T) {
     if (camY > 16) return;
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
-    if (camY < BD.yt + 4) { g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); }
-    for (var i = 0; i < 5; i++) {
-      var o = lo(i), L = BD.layers[i];
-      if (L.clouds) drawClouds(g, L, o, T);
-      else g.drawImage(L, BD.xl - camX + o[0], BD.yt - camY + o[1]);
-      if (i === 0) BD.stars.forEach(function (st) {   // twinkling stars, each at its own pace
-        var a = st[2] * (REDUCED ? 0.7 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(T * st[4] + st[3])));
-        g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')'; g.fillRect(st[0] - camX + o[0], st[1] - camY + o[1], 1, 1);
+    var X = WXT, k = WK, O = X ? X.bd : null, mv = !!O && !X.still, dir = wdir(WX);   // (the old layers still fit well enough if the window was resized meanwhile)
+    // How much of the new sky shows, layer by layer. Day to night: the new sky waits for the sunset.
+    var aSky = O ? (X.dn && mv ? ramp(k, 0.5, 0.92) : ramp(k, 0.12, 0.85)) : 1;
+    var aLand = O ? (X.dn && mv ? ramp(k, 0.3, 0.95) : ramp(k, 0.2, 0.9)) : 1;
+    var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.05 : 0.25, mv ? 0.5 : 0.9) : 1;   // (moving fronts stay solid)
+    // A front: the old clouds blow away downwind, faster and faster, as the new ones sweep in from upwind.
+    var sOut = mv ? dir * k * k * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
+    if (camY < BD.yt + 4) {
+      g.fillStyle = O ? O.top : BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4);
+      if (O) { g.globalAlpha = aSky; g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); g.globalAlpha = 1; }
+    }
+    // At dusk and dawn the mountains and hills turn to soft violet silhouettes against the glowing sky.
+    var dusk = mv && X.dn ? ramp(k, 0.08, 0.42) * (1 - ramp(k, 0.6, 0.95)) : 0;
+    function lay(B, i, o, a, shift) {
+      var L = B.layers[i];
+      if (L.clouds) { drawClouds(g, L, o, T, B.wx, shift, a); return; }
+      if (a <= 0.004) return;
+      g.globalAlpha = a; g.drawImage(L, B.xl - camX + o[0], B.yt - camY + o[1]);
+      if (dusk > 0.004 && (i === 2 || i === 4)) {
+        var key = X.dn + i;
+        if (!L.tint || L.tint.key !== key) L.tint = { key: key, c: tinted(L, X.dn === 'dusk' ? (i === 2 ? 'rgba(118,78,150,.62)' : 'rgba(52,34,66,.6)') : (i === 2 ? 'rgba(196,140,176,.55)' : 'rgba(86,58,92,.5)')) };
+        g.globalAlpha = a * dusk; g.drawImage(L.tint.c, B.xl - camX + o[0], B.yt - camY + o[1]);
+      }
+      g.globalAlpha = 1;
+      if (i === 0) B.stars.forEach(function (st) {   // twinkling stars, each at its own pace
+        var sa = a * st[2] * (REDUCED ? 0.7 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(T * st[4] + st[3])));
+        g.fillStyle = 'rgba(255,255,255,' + sa.toFixed(2) + ')'; g.fillRect(st[0] - camX + o[0], st[1] - camY + o[1], 1, 1);
       });
-      if (i === 1 && WX.aurora) drawAurora(g, REDUCED ? 0 : t);   // the aurora hangs in front of the far clouds, behind the mountains
+    }
+    for (var i = 0; i < 5; i++) {
+      var o = lo(i), far = i === 1 ? 0.55 : 1, land = i === 2 || i === 4;
+      if (O) lay(O, i, o, i === 0 || land ? 1 : aOut, sOut * far);
+      if (i === 0 && mv && X.dn) {   // the sky goes through dusk (or dawn) on its way
+        var dk = ramp(k, 0.04, 0.42);
+        if (dk > 0.004) { g.globalAlpha = dk; g.drawImage(duskLayer(X.dn), BD.xl - camX + o[0], BD.yt - camY + o[1]); g.globalAlpha = 1; }
+      }
+      lay(BD, i, o, !O ? 1 : i === 0 ? aSky : land ? aLand : aIn, sIn * far);
+      if (i === 0) drawSuns(g, o, k, O, aSky);
+      if (i === 1) {   // the aurora hangs in front of the far clouds, behind the mountains
+        var at = REDUCED ? 0 : t;
+        if (O && O.wx.aurora) { g.globalAlpha = 1 - ramp(k, 0, 0.4); drawAurora(g, at); }
+        if (WX.aurora) { g.globalAlpha = O ? ramp(k, X.dn ? 0.55 : 0.3, 1) : 1; drawAurora(g, at); }
+        g.globalAlpha = 1;
+      }
+      if (i === 2) drawRainbow(g, o);
     }
   }
-  // A layer of clouds drifting with the wind (far ones slowest), wrapping round off-screen; each fades out near the logo.
-  function drawClouds(g, L, o, T) {
-    var windy = WX.gusts || WX.key === 'windy', run = (WX.gusts ? gustT(T) : T) * L.speed * (windy ? 3 : 1) * windDir();
+  // A layer of clouds drifting with its weather's wind (far ones slowest), wrapping round off-screen; each fades out near the logo.
+  // Each layer keeps its own drift, so a change of wind never makes a cloud jump. shift and a: a front passing (8e).
+  function drawClouds(g, L, o, T, W, shift, a) {
+    if (L.lt == null) { L.lt = T; L.run = 0; }
+    var dt = clamp(T - L.lt, 0, 0.1), windy = W.gusts || W.key === 'windy'; L.lt = T;
+    L.run += dt * L.speed * (windy ? 3 : 1) * (W.gusts ? gustK(T) : 1) * wdir(W);
+    if (a <= 0.004) return;
     L.clouds.forEach(function (cl) {
-      var cx = L.L0 + mod(cl.x - L.L0 + run, L.span), fade = clamp((Math.abs(cx) - cl.w * 1.6 - CALM) / 24, 0, 1);
-      if (fade <= 0) return;
+      var cx = L.L0 + mod(cl.x - L.L0 + L.run, L.span) + shift, fade = clamp((Math.abs(cx) - cl.w * 1.6 - CALM) / 24, 0, 1) * a;
+      if (fade <= 0.004) return;
       var sx = Math.round(cx - cl.ox - camX + o[0]);
       if (sx > PW || sx + cl.c.width < 0) return;
-      if (fade < 1) g.globalAlpha = fade;
+      g.globalAlpha = Math.min(1, fade);
       g.drawImage(cl.c, sx, cl.y - camY + o[1]); g.globalAlpha = 1;
     });
+  }
+
+  /* ================= 8e. Changing the weather ================= */
+  /*
+    Pick a weather from the chip's menu and the sky changes over smoothly instead of cutting:
+    - day to night, the sun sinks behind the mountains, reddening, through a dusk sky, with a warm
+      evening light over everything; the stars come out and the moon rises on the other side.
+      Night to day is a dawn the other way round.
+    - a front comes through: the old clouds blow off downwind as the new ones sweep in.
+    - rain and snow thin out a drop at a time, the new kind starts as a few and builds up;
+      snow settles on the grass a pixel at a time (and melts the same way); fog and haze roll in.
+    - a storm opens with a first big strike, a twister touches down (and lifts back up),
+      and when rain clears to sunshine a rainbow comes out for a little while.
+    With reduced motion it's a short, still cross-fade. Picking again mid-change fades from what's on screen.
+  */
+  var WXT = null, WK = 1, RAINBOW = null, DUSK = null;
+  function ramp(k, a, b) { return smooth(clamp((k - a) / (b - a), 0, 1)); }
+  function wdir(W) { var f = W.fall && W.fall[W.fall.length - 1]; return f && f.drift ? (f.drift > 0 ? 1 : -1) : 1; }
+  function setWeather(key) {
+    if (!window.MinedDay || !MinedDay.choose || !world || !home) return;
+    if (WX.key === key && !WXT) return;
+    if (WXT) snapshot();
+    if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
+    var from = BD, before = WX;
+    MinedDay.choose(key); applyWeather(); tiles.clear(); weatherLine();
+    var dn = !!before.stars !== !!WX.stars ? (WX.stars ? 'dusk' : 'dawn') : '';
+    WXT = { bd: from, wx: before, at: performance.now(), dur: REDUCED ? 700 : dn ? 11000 : 7000, dn: dn, still: REDUCED };
+    var wasWet = !!(before.puddles || before.key === 'hail' || before.key === 'ice');
+    RAINBOW = !REDUCED && wasWet && !WX.fall && !WX.stars && (WX.sun || 0) >= 0.9 ? { at: WXT.at + WXT.dur * 0.45 } : null;
+  }
+  function wxStep(now) {
+    if (WXT && now - WXT.at >= WXT.dur) WXT = null;
+    WK = WXT ? clamp((now - WXT.at) / WXT.dur, 0, 1) : 1;
+  }
+  // How dark it is (0 day, 1 night) and how much light comes down the shafts, while changing too.
+  function nightK() {
+    var n1 = WX.stars ? 1 : 0; if (!WXT) return n1;
+    return lerp(WXT.wx.stars ? 1 : 0, n1, WXT.dn && !WXT.still ? ramp(WK, 0.35, 0.8) : ramp(WK, 0.2, 0.9));
+  }
+  function liteOf(W) { return W.stars ? 0.5 : 0.35 + Math.min(1, W.sun == null ? 1 : W.sun) * 0.65; }
+  function skyLite() { return WXT ? lerp(liteOf(WXT.wx), liteOf(WX), ramp(WK, 0.2, 0.9)) : liteOf(WX); }
+
+  // A copy of a layer washed with a colour (only where the layer has pixels).
+  function tinted(L, col) {
+    var c = canvasOf(L.width, L.height), g2 = c.getContext('2d');
+    g2.drawImage(L, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, L.width, L.height);
+    return c;
+  }
+  // The sky at dusk (or dawn), the same size as the backdrop's layers.
+  function duskLayer(kind) {
+    var key = kind + BD.w + 'x' + BD.h;
+    if (DUSK && DUSK.key === key) return DUSK.c;
+    var c = canvasOf(BD.w, BD.h), g2 = c.getContext('2d'), gr = g2.createLinearGradient(0, -210 - BD.yt, 0, -BD.yt);
+    var stops = kind === 'dusk' ? [[0, '#1b1c48'], [0.4, '#40306c'], [0.68, '#a84f7c'], [0.86, '#f5874e'], [1, '#ffc26a']]
+                                : [[0, '#2a3878'], [0.45, '#6f68a6'], [0.74, '#e79cab'], [0.9, '#ffcd96'], [1, '#fff0c2']];
+    stops.forEach(function (s2) { gr.addColorStop(s2[0], s2[1]); });
+    g2.fillStyle = gr; g2.fillRect(0, 0, BD.w, BD.h);
+    DUSK = { key: key, c: c }; return c;
+  }
+  // The sun or moon: a soft glow and a pixel disc (the moon a crescent). red: how far into a sunset (or sunrise) it is.
+  function drawSun(g, x, y, R, night, a, red, o) {
+    if (a <= 0.01) return;
+    var sx = Math.round(x - camX + o[0]), sy = Math.round(y - camY + o[1]), aa = Math.min(1, a), Ri = Math.round(R);
+    var gc = night ? [200, 214, 255] : mix3([255, 236, 190], [255, 128, 60], red), gR = R * (9 + red * 8), cs = 'rgba(' + gc.map(Math.round).join(',') + ',';
+    var gr = g.createRadialGradient(sx, sy, 0, sx, sy, gR);
+    gr.addColorStop(0, cs + (aa * (0.42 + red * 0.22)).toFixed(3) + ')'); gr.addColorStop(0.35, cs + (aa * (0.15 + red * 0.14)).toFixed(3) + ')'); gr.addColorStop(1, cs + '0)');
+    g.fillStyle = gr; g.fillRect(sx - gR, sy - gR, gR * 2, gR * 2);
+    var dc = night ? [238, 242, 255] : mix3([255, 248, 224], [255, 110, 50], red), da = (night ? 0.95 : Math.min(1, 0.35 + aa * 0.65)) * clamp(a / 0.12, 0, 1);
+    g.fillStyle = 'rgba(' + dc.map(Math.round).join(',') + ',' + da.toFixed(3) + ')';
+    for (var dy = -Ri; dy <= Ri; dy++) for (var dx = -Ri; dx <= Ri; dx++) {
+      if (dx * dx + dy * dy > Ri * Ri + Ri * 0.6) continue;
+      if (night && (dx - 3) * (dx - 3) + (dy + 1) * (dy + 1) <= Ri * Ri * 0.75) continue;   // the moon is a crescent
+      g.fillRect(sx + dx, sy + dy, 1, 1);
+    }
+  }
+  // The sun and moon, setting and rising while the weather changes. They're drawn behind the clouds and mountains.
+  function drawSuns(g, o, k, O, aSky) {
+    var S1 = BD.sun, e;
+    if (!O) { drawSun(g, S1.x, S1.y, S1.R, S1.night, S1.k, 0, o); return; }
+    var S0 = O.sun, X = WXT;
+    if (X.dn && !X.still) {
+      if (X.dn === 'dusk') {
+        e = ramp(k, 0, 0.6);   // the sun goes down behind the mountains, reddening and swelling a little
+        if (S0.k) drawSun(g, S0.x + Math.sign(S0.x) * e * 16, lerp(S0.y, 12, e), S0.R + e * 1.5, false, Math.max(S0.k, 0.6) * (1 - ramp(k, 0.55, 0.72)), ramp(k, 0.05, 0.5), o);
+        e = ramp(k, 0.55, 0.97);   // the moon rises on the other side
+        if (S1.k) drawSun(g, S1.x, lerp(14, S1.y, e), S1.R, true, S1.k * ramp(k, 0.5, 0.66), 0, o);
+      } else {
+        e = ramp(k, 0, 0.45);   // the moon sets
+        if (S0.k) drawSun(g, S0.x, lerp(S0.y, 14, e), S0.R, true, S0.k * (1 - ramp(k, 0.38, 0.5)), 0, o);
+        e = ramp(k, 0.3, 0.95);   // and the sun comes up, red at first
+        if (S1.k) drawSun(g, S1.x - Math.sign(S1.x) * (1 - e) * 16, lerp(12, S1.y, e), S1.R + (1 - e) * 1.5, false,
+          lerp(Math.max(S1.k, 0.6), S1.k, ramp(k, 0.7, 1)) * ramp(k, 0.25, 0.42), 1 - ramp(k, 0.45, 0.95), o);
+      }
+      return;
+    }
+    if (!!S0.night !== !!S1.night) {   // reduced motion, day and night: a plain cross-fade
+      drawSun(g, S0.x, S0.y, S0.R, S0.night, S0.k * (1 - aSky), 0, o);
+      drawSun(g, S1.x, S1.y, S1.R, S1.night, S1.k * aSky, 0, o);
+      return;
+    }
+    var P = S1.k ? S1 : S0;   // same spot either way: it brightens or dims as the clouds open or close
+    drawSun(g, P.x, P.y, P.R, P.night, lerp(S0.k, S1.k, ramp(k, 0.15, 0.85)), 0, o);
+  }
+  // After rain clears to sunshine: a rainbow on the far side from the sun, in front of the mountains, for a little while.
+  function drawRainbow(g, o) {
+    if (!RAINBOW) return;
+    var u = (performance.now() - RAINBOW.at) / 1000;
+    if (u > 22 || !BD.sun.k || BD.sun.night) { if (u > 22) RAINBOW = null; return; }
+    var a = clamp(u / 3.5, 0, 1) * (1 - clamp((u - 15) / 7, 0, 1));
+    if (a <= 0.004) return;
+    var R0 = Math.round(Math.min(110, PW * 0.3)), cx = -Math.sign(BD.sun.x || 1) * (CALM + R0 * 0.8) - camX + o[0], cy = 30 - camY + o[1];
+    var cols = ['255,70,70', '255,150,50', '255,228,70', '90,215,100', '70,150,255', '95,85,220', '165,95,225'];
+    g.lineWidth = 1.2;
+    for (var b = 0; b < 7; b++) {
+      g.strokeStyle = 'rgba(' + cols[b] + ',' + (0.22 * a).toFixed(3) + ')';
+      g.beginPath(); g.arc(cx, cy, R0 - b * 1.2, Math.PI, Math.PI * 2); g.stroke();
+    }
+    g.strokeStyle = 'rgba(255,255,255,' + (0.06 * a).toFixed(3) + ')'; g.lineWidth = 6;   // a faint brighter sky inside the bow
+    g.beginPath(); g.arc(cx, cy, R0 - 11, Math.PI, Math.PI * 2); g.stroke();
+  }
+  // Snow settling on the grass a pixel at a time (or melting, or the grass darkening for night): the old grass, drawn
+  // over the new tiles, goes away bit by bit.
+  function drawGrassChange(g) {
+    if (!WXT || camY > 4) return;
+    var F = WXT.bd, k = WK, patchy = !!(WXT.wx.snowy || WXT.wx.icy) !== !!(WX.snowy || WX.icy);
+    var cover = patchy ? ramp(k, 0.3, 0.95) : ramp(k, 0.2, 0.9);
+    if (cover >= 1) return;
+    var c0 = [css(F.grass[0], 1.15), css(F.grass[0], 1), css(F.grass[1], 1.15), css(F.grass[1], 1), css(F.grass[1], 0.75)];
+    if (!patchy) g.globalAlpha = 1 - cover;
+    for (var x = camX; x < camX + PW; x++) {
+      if (nearShaft(x)) continue;
+      var gy = groundY(x);
+      for (var d = 0; d < 3; d++) {
+        var y = gy + d, b = bay(x, y);
+        if (patchy && hash(x, y, 515) < cover) continue;
+        var c = d < 2 ? (b < 0.5 ? c0[d] : c0[2 + d]) : (b < 0.5 ? c0[4] : null);
+        if (c) { g.fillStyle = c; g.fillRect(x - camX, y - camY, 1, 1); }
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   // ---- The home screen's underground, made once per world and screen size ----
@@ -2658,7 +2903,7 @@
     var top = -camY;   // the grass line on screen
     g.globalAlpha = a; g.drawImage(HD.pockets, HD.xl - camX, top); g.globalAlpha = 1;
     // Daylight (moonlight at night) down the two shafts, fading as it goes deeper.
-    var night = !!WX.stars, lite = night ? 0.5 : 0.35 + Math.min(1, WX.sun == null ? 1 : WX.sun) * 0.65, lc = night ? '180,198,255' : '255,238,196';
+    var nk = nightK(), lite = skyLite(), lc = mix3([255, 238, 196], [180, 198, 255], nk).map(Math.round).join(',');
     g.globalCompositeOperation = 'lighter';
     SHAFT_X.forEach(function (sx) {
       var x0 = sx - camX, y0 = top, y1 = top + HD.beam;
@@ -2728,7 +2973,7 @@
   // Gusts (blizzard, windy): a clock that runs faster while it blows, so nothing blown along ever jumps back.
   function gustT(t) { return t + 1.2 * Math.sin(t * 0.37) + 1.0 * Math.sin(t * 0.23 + 1); }
   function gustK(t) { return 1 + 0.444 * Math.cos(t * 0.37) + 0.23 * Math.cos(t * 0.23 + 1); }   // how hard it's blowing (0.33 to 1.67)
-  function windDir() { var f = WX.fall && WX.fall[WX.fall.length - 1]; return f && f.drift ? (f.drift > 0 ? 1 : -1) : 1; }
+  function windDir() { return wdir(WX); }
   function behindMenu(x, y) { var M = HD && HD.menu; return !!M && x > M.x0 && x < M.x1 && y > M.y0 - 4; }
   function smooth(k) { return k * k * (3 - 2 * k); }
 
@@ -2740,7 +2985,8 @@
       amp = WX.gusts || WX.key === 'windy' ? 1.1 : 0.55;
       if (WX.gusts) lean = windDir() * Math.max(0, gustK(AT) - 0.8) * 1.8;   // a gust bends them over
     }
-    var light = css(PINE, 1.35), dark = css(PINE, 1), trunk = css(WOOD_D, 1);
+    var pine = WXT ? mix3(WXT.bd.pine, PINE, ramp(WK, 0.2, 0.9)) : PINE;   // the pines darken for night (or brighten) as the weather changes
+    var light = css(pine, 1.35), dark = css(pine, 1), trunk = css(WOOD_D, 1);
     function run(x0, x1, y, off, col) {   // pixels x0..x1 of one row, only away from the mine (|x| > 100)
       if (x0 < 101 && x1 > -101) { if (x1 >= 101) x0 = 101; else if (x0 <= -101) x1 = -101; else return; }
       if (x1 < x0) return;
@@ -2855,7 +3101,7 @@
 
   function drawAmbient(g, a) {
     var A = AMB; if (!A || !HD || A.hd !== HD || a <= 0.01) return;
-    var t = A.t, night = !!WX.stars, i, k;
+    var t = A.t, nk = nightK(), night = nk > 0.5, i, k;
     g.globalAlpha = a;
     // Rails and the cart between the headframes.
     var railC = css(RAIL, 0.85), sleeper = css(WOOD_D, 0.9);
@@ -2911,8 +3157,8 @@
     });
     g.globalAlpha = 1;
     // Warm lit windows at night.
-    if (night) [-1, 1].forEach(function (side) {
-      var fl = REDUCED ? 1 : 0.85 + 0.15 * Math.sin(AT * 3.1 + side * 2) * Math.sin(AT * 1.7 + side), wx = (side * 75 - camX + 0.5) * S, wy = (-7 - camY + 0.5) * S, wr = 10 * S;
+    if (nk > 0.01) [-1, 1].forEach(function (side) {   // (they come on as it gets dark)
+      var fl = (REDUCED ? 1 : 0.85 + 0.15 * Math.sin(AT * 3.1 + side * 2) * Math.sin(AT * 1.7 + side)) * nk, wx = (side * 75 - camX + 0.5) * S, wy = (-7 - camY + 0.5) * S, wr = 10 * S;
       var wg = ox.createRadialGradient(wx, wy, 0, wx, wy, wr);
       wg.addColorStop(0, 'rgba(255,190,100,' + (0.42 * fl * a).toFixed(3) + ')'); wg.addColorStop(1, 'rgba(255,190,100,0)');
       ox.fillStyle = wg; ox.fillRect(wx - wr, wy - wr, wr * 2, wr * 2);
@@ -2935,64 +3181,89 @@
   */
   function drawWeather(g, t) {
     if (camY > 8) return;
-    var sky = clamp(-camY, 0, PH), i, x, y;   // sky = screen rows above the grass line
+    var sky = clamp(-camY, 0, PH);   // sky = screen rows above the grass line
     if (sky <= 0) return;
     if (REDUCED) t = 0;   // reduced motion: the weather holds still (no falling, no flashes)
-    if (WX.tornado) drawTornado(g, t);
-    if (WX.meteors) drawMeteors(g, t, sky);
-    if (!(REDUCED && match.home)) (WX.fall || []).forEach(function (L, li) { drawFall(g, L, li, t); });   // reduced motion at home: a still sky
-    if (WX.puddles || WX.prints || WX.glints || WX.splash) drawGround(g, t);
-    if (WX.haze) {
+    if (!WXT) { drawWx(g, t, WX, 1, sky); return; }
+    // Changing (8e): the old weather dies away as the new one builds up.
+    drawWx(g, t, WXT.wx, 1 - ramp(WK, 0, 0.6), sky);
+    drawWx(g, t, WX, ramp(WK, 0.3, 0.95), sky, true);
+    if (WXT.dn && !WXT.still) {   // a warm evening (or rosy morning) light over everything above ground
+      var gk = ramp(WK, 0.06, 0.4) * (1 - ramp(WK, 0.62, 0.96));
+      if (gk > 0.01) {
+        var dusk = WXT.dn === 'dusk', gg = g.createLinearGradient(0, 0, 0, sky);
+        gg.addColorStop(0, (dusk ? 'rgba(80,50,150,' : 'rgba(110,100,200,') + (0.55 * gk).toFixed(3) + ')');
+        gg.addColorStop(1, (dusk ? 'rgba(255,120,50,' : 'rgba(255,175,120,') + (0.7 * gk).toFixed(3) + ')');
+        g.globalCompositeOperation = 'soft-light'; g.fillStyle = gg; g.fillRect(0, 0, PW, sky); g.globalCompositeOperation = 'source-over';
+      }
+    }
+  }
+  // One weather's effects at a given strength (amt 0..1). arriving: it's the new weather coming in.
+  function drawWx(g, t, W, amt, sky, arriving) {
+    if (amt <= 0.004) return;
+    var i, x, y;
+    if (W.tornado) drawTornado(g, t, amt);
+    if (W.meteors) drawMeteors(g, t, sky, amt);
+    if (!(REDUCED && match.home)) (W.fall || []).forEach(function (L, li) { drawFall(g, L, li, t, W, amt); });   // reduced motion at home: a still sky
+    if (W.puddles || W.prints || W.glints || W.splash) drawGround(g, t, W, amt);
+    if (W.haze) {
       // A light haze, thickest near the ground, thinnest up where the logo sits.
-      var hz = WX.haze, ha = hz[3] * (0.85 + Math.sin(t * 0.7) * 0.15), hg = g.createLinearGradient(0, 0, 0, sky), hc = 'rgba(' + hz[0] + ',' + hz[1] + ',' + hz[2] + ',';
+      var hz = W.haze, ha = hz[3] * amt * (0.85 + Math.sin(t * 0.7) * 0.15), hg = g.createLinearGradient(0, 0, 0, sky), hc = 'rgba(' + hz[0] + ',' + hz[1] + ',' + hz[2] + ',';
       hg.addColorStop(0, hc + (ha * 0.25).toFixed(3) + ')'); hg.addColorStop(1, hc + ha.toFixed(3) + ')');
       g.fillStyle = hg; g.fillRect(0, 0, PW, sky);
     }
-    if (WX.fog) {
+    if (W.fog) {
       // Slow fog banks drifting across the hills, soft, on the smooth overlay.
       for (var fb = 0; fb < 5; fb++) {
         var rx = 50 + hash(fb, 1, 61) * 60, ry = 5 + hash(fb, 2, 61) * 5, spn = PW + rx * 2 + 80;
         var bx = mod(hash(fb, 3, 61) * spn + AT * (2 + hash(fb, 4, 61) * 3), spn) - rx - 40, by = -10 - hash(fb, 5, 61) * 20 - camY;
         ox.save(); ox.translate(bx * S, by * S); ox.scale(rx * S, ry * S);
         var fg2 = ox.createRadialGradient(0, 0, 0, 0, 0, 1);
-        fg2.addColorStop(0, 'rgba(226,230,235,.26)'); fg2.addColorStop(1, 'rgba(226,230,235,0)');
+        fg2.addColorStop(0, 'rgba(226,230,235,' + (0.26 * amt).toFixed(3) + ')'); fg2.addColorStop(1, 'rgba(226,230,235,0)');
         ox.fillStyle = fg2; ox.beginPath(); ox.arc(0, 0, 1, 0, Math.PI * 2); ox.fill(); ox.restore();
       }
       for (y = Math.max(0, sky - 70); y < sky; y += 2) {
-        var u = (y - (sky - 70)) / 70, a = WX.fog * Math.sin(u * Math.PI * 0.9 + 0.1) * (0.85 + Math.sin(t * 0.4 + y * 0.3) * 0.15);
+        var u = (y - (sky - 70)) / 70, a = W.fog * amt * Math.sin(u * Math.PI * 0.9 + 0.1) * (0.85 + Math.sin(t * 0.4 + y * 0.3) * 0.15);
         if (a <= 0) continue;
         g.fillStyle = 'rgba(222,227,232,' + a.toFixed(3) + ')'; g.fillRect(0, y, PW, 2);
       }
     }
     // Heat shimmer: the rows just above the ground wobble sideways.
-    if (WX.shimmer) {
+    if (W.shimmer) {
       for (y = Math.max(0, sky - 34); y < sky - 1; y++) {
-        var off = Math.round(Math.sin(t * 6 + y * 0.9) * 0.8 * (1 - (sky - y) / 40));
+        var off = Math.round(Math.sin(t * 6 + y * 0.9) * 0.8 * amt * (1 - (sky - y) / 40));
         if (off) g.drawImage(g.canvas, 0, y, PW, 1, off, y, PW, 1);
       }
     }
-    if (WX.lightning) {
-      var k = Math.floor(t / 7), ph = t - k * 7 - hash(k, 1, 77) * 4;   // one strike somewhere in each 7 seconds
-      if (ph > 0 && ph < 0.32) {
-        var on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
-        g.fillStyle = 'rgba(235,240,255,' + (on ? 0.4 : 0.12) + ')'; g.fillRect(0, 0, PW, sky);
-        if (match.home) { g.fillStyle = 'rgba(235,240,255,' + (on ? 0.16 : 0.05) + ')'; g.fillRect(0, sky, PW, PH - sky); }   // at home the flash lights the whole scene
-        if (on) {
-          x = Math.round(hash(k, 2, 77) * PW); y = 0;
-          var bottom = Math.min(sky, sky - 10 + hash(k, 4, 77) * 6);
-          g.fillStyle = '#ffffff';
-          for (i = 0; y < bottom; i++) {
-            g.fillRect(x, y, 1, 2);
-            y += 2; x += hash(k, i + 10, 78) < 0.5 ? -1 : 1;
-            if (hash(k, i + 10, 79) < 0.08) x += hash(k, i, 80) < 0.5 ? -2 : 2;
-          }
-        }
+    if (W.lightning) {
+      var k = Math.floor(t / 7);   // one strike somewhere in each 7 seconds
+      strike(g, k, t - k * 7 - hash(k, 1, 77) * 4, sky, amt);
+      // A storm rolling in opens with one big strike, just as the rain gets going.
+      if (arriving && WXT && !WXT.still) strike(g, 9001, (performance.now() - WXT.at - WXT.dur * 0.6) / 1000, sky, 1.25);
+    }
+  }
+  // A lightning flash (ph: seconds into it, 0.32 long), with a jagged bolt; k picks where.
+  function strike(g, k, ph, sky, a) {
+    if (!(ph > 0 && ph < 0.32)) return;
+    var on = ph < 0.08 || (ph > 0.16 && ph < 0.24), x, y, i;
+    g.fillStyle = 'rgba(235,240,255,' + Math.min(0.55, (on ? 0.4 : 0.12) * a).toFixed(3) + ')'; g.fillRect(0, 0, PW, sky);
+    if (match.home) { g.fillStyle = 'rgba(235,240,255,' + Math.min(0.25, (on ? 0.16 : 0.05) * a).toFixed(3) + ')'; g.fillRect(0, sky, PW, PH - sky); }   // at home the flash lights the whole scene
+    if (on && a > 0.3) {
+      x = Math.round(hash(k, 2, 77) * PW); y = 0;
+      var bottom = Math.min(sky, sky - 10 + hash(k, 4, 77) * 6);
+      g.fillStyle = '#ffffff';
+      for (i = 0; y < bottom; i++) {
+        g.fillRect(x, y, 1, 2);
+        if (a > 1 && hash(k, i, 81) < 0.06) g.fillRect(x + (hash(k, i, 82) < 0.5 ? -2 : 2), y + 2, 1, 3);   // the big one forks
+        y += 2; x += hash(k, i + 10, 78) < 0.5 ? -1 : 1;
+        if (hash(k, i + 10, 79) < 0.08) x += hash(k, i, 80) < 0.5 ? -2 : 2;
       }
     }
   }
   // One layer of rain, snow, hail, sand or leaves.
-  function drawFall(g, L, li, t) {
-    var n = Math.round(L.n * PW / 300), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7, tx = WX.gusts ? gustT(t) : t;   // gusts push it sideways
+  // amt thins it out (or builds it up) a drop at a time while the weather changes.
+  function drawFall(g, L, li, t, W, amt) {
+    var n = Math.round(L.n * PW / 300 * amt), span = PH + 40, vx = L.drift || 0, s = 61 + li * 7, tx = W.gusts ? gustT(t) : t;   // gusts push it sideways
     // At home, only a few flakes cross the column behind the logo, so it stays calm.
     var calm = match && match.home ? { x: (-camX) - CALM, w: CALM * 2, y: -HILLS - camY } : null;
     if (L.color) g.fillStyle = L.color;
@@ -3012,21 +3283,22 @@
   }
   function nearShaft(x) { return Math.abs(x - SHAFT_X[0]) <= SHW + 1 || Math.abs(x - SHAFT_X[1]) <= SHW + 1; }
   // Puddles, footprints, icy glints and splashes on the grass line.
-  function drawGround(g, t) {
+  function drawGround(g, t, W, amt) {
     var i, x, sx, sy, k;
-    if (WX.puddles) {
+    g.globalAlpha = amt;
+    if (W.puddles) {
       [-131, -101, -66, -3, 62, 97, 124].forEach(function (px0, j) {
-        var w = 5 + Math.floor(hash(j, 1, 95) * 5);
+        var w = Math.max(1, Math.round((5 + Math.floor(hash(j, 1, 95) * 5)) * Math.min(1, amt * 1.4)));   // puddles spread as it rains
         sx = px0 - camX; sy = groundY(px0) - camY;
         g.fillStyle = 'rgba(105,135,180,0.95)'; g.fillRect(sx, sy, w, 1);
         g.fillStyle = 'rgba(205,222,245,0.9)'; g.fillRect(sx + mod(Math.floor(t * 3 + j * 2), w), sy, 1, 1);
       });
     }
-    if (WX.prints) {
+    if (W.prints && amt > 0.7) {
       g.fillStyle = 'rgba(140,156,184,1)';
       for (x = 49; x <= 64; x += 3) { g.fillRect(x - camX, -camY, 1, 1); g.fillRect(-x - 1 - camX, -camY, 1, 1); }
     }
-    if (WX.glints) {
+    if (W.glints) {
       k = Math.floor(t * 3);
       g.fillStyle = '#ffffff';
       for (i = 0; i < 12; i++) {
@@ -3034,36 +3306,40 @@
         if (!nearShaft(x)) g.fillRect(x - camX, groundY(x) - camY, 1, 1);
       }
     }
-    if (WX.splash) {
+    if (W.splash) {
       k = Math.floor(t * 10);
-      g.fillStyle = WX.splash;
-      for (i = 0; i < 14; i++) {
+      g.fillStyle = W.splash;
+      for (i = 0; i < Math.round(14 * amt); i++) {
         x = Math.round(camX + hash(k, i, 91) * PW);
         if (nearShaft(x)) continue;
         sx = x - camX; sy = groundY(x) - camY - 1;
-        if (WX.bounce) g.fillRect(sx + (hash(k, i, 92) < 0.5 ? -1 : 1), sy - 1 - Math.floor(hash(k, i, 93) * 2), 1, 1);   // hail hops back up
+        if (W.bounce) g.fillRect(sx + (hash(k, i, 92) < 0.5 ? -1 : 1), sy - 1 - Math.floor(hash(k, i, 93) * 2), 1, 1);   // hail hops back up
         else { g.fillRect(sx - 1, sy, 1, 1); g.fillRect(sx + 1, sy, 1, 1); }
       }
     }
+    g.globalAlpha = 1;
   }
-  // A twister wandering on the far side of the valley, well away from the mine.
-  function drawTornado(g, t) {
-    var tx = 122 + Math.sin(t * 0.08) * 14, base = groundY(Math.round(tx)), top = -74, yy;
-    for (yy = top; yy <= base; yy++) {
+  // A twister wandering on the far side of the valley, well away from the mine. amt: how far down it reaches (it touches down, and lifts off).
+  function drawTornado(g, t, amt) {
+    var tx = 122 + Math.sin(t * 0.08) * 14, base = groundY(Math.round(tx)), top = -74, yy, reach = top + (base - top) * smooth(clamp(amt, 0, 1));
+    g.globalAlpha = Math.min(1, amt * 3);
+    for (yy = top; yy <= reach; yy++) {
       var f = (yy - top) / (base - top), w = lerp(13, 1.5, Math.pow(f, 0.7));
       var cx = tx + Math.sin(t * 3 + yy * 0.15) * 2 * f - f * 5;
       g.fillStyle = ((yy + Math.floor(t * 18)) % 4 === 0) ? 'rgba(120,128,122,0.9)' : 'rgba(78,84,82,0.85)';
       g.fillRect(Math.round(cx - w - camX), yy - camY, Math.round(w * 2), 1);
     }
+    if (amt < 0.97) { g.globalAlpha = 1; return; }   // the dust only kicks up once it's down
     g.fillStyle = 'rgba(120,100,80,0.5)'; g.fillRect(Math.round(tx - 14 - camX), base - 3 - camY, 22, 3);
     g.fillStyle = '#5a4630';
     for (var j = 0; j < 10; j++) {
       var an = t * 5 + j * 0.63;
       g.fillRect(Math.round(tx - 5 + Math.cos(an) * (6 + j % 3 * 3) - camX), Math.round(base - 3 - (j % 5) * 2 + Math.sin(an) * 2 - camY), 1, 1);
     }
+    g.globalAlpha = 1;
   }
   // Shooting stars streaking across a night sky.
-  function drawMeteors(g, t, sky) {
+  function drawMeteors(g, t, sky, amt) {
     [[0.6, 0], [0.9, 40], [1.4, 80]].forEach(function (st) {
       var per = st[0], k = Math.floor(t / per), ph = t - k * per;
       if (ph > 0.5) return;
@@ -3072,7 +3348,7 @@
       for (var j = 0; j < 16; j++) {
         var x = Math.round(hx + j * 1.7), y = Math.round(hy - j * 0.9);
         if (y < 0 || y + camY >= -(4 + noise((x + camX) / 27, 2.2, 6) * 18) - 2) continue;   // gone behind the near hills
-        g.fillStyle = 'rgba(255,250,225,' + (0.95 * (1 - j / 16) * (1 - ph * 1.4)).toFixed(3) + ')';
+        g.fillStyle = 'rgba(255,250,225,' + (0.95 * amt * (1 - j / 16) * (1 - ph * 1.4)).toFixed(3) + ')';
         g.fillRect(x, y, j < 3 ? 2 : 1, 1);
       }
     });

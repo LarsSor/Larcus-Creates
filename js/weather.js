@@ -7,7 +7,8 @@
 
   The weather is new each time someone opens MINED: picked at random when the
   page loads (never the same as their last visit). Coming back up to the
-  surface after a match brings new weather too (reroll).
+  surface after a match brings new weather too (reroll), unless the player
+  picked the weather themselves from the chip's menu (choose).
   The season decides what's possible (no thunderstorms in January, no snow in
   July).
 */
@@ -114,7 +115,10 @@
   try { localStorage.setItem(KEY, visit.key); } catch (e) { /* private mode */ }
 
   // New weather for when you come back up from a match: never the same as what you went down in.
+  // Weather the player picked themselves (the chip's menu) stays until they leave.
+  var chosen = false;
   function reroll() {
+    if (chosen) return visit;
     visit = pick(eastern().month, Math.random(), visit.key);
     try { localStorage.setItem(KEY, visit.key); } catch (e) { /* private mode */ }
     return visit;
@@ -125,6 +129,14 @@
     today: function () { return eastern().day; },
     weather: function () { return visit; },
     reroll: reroll,
+    // The player picks the weather (any kind, whatever the season).
+    choose: function (key) {
+      var spec = KINDS[key]; if (!spec) return visit;
+      var out = { key: key }; for (var f in spec) out[f] = spec[f];
+      visit = out; chosen = true;
+      try { localStorage.setItem(KEY, key); } catch (e) { /* private mode */ }
+      return visit;
+    },
     pick: pick,
     kinds: KINDS
   };
