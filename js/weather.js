@@ -9,8 +9,7 @@
   page loads (never the same as their last visit). Coming back up to the
   surface after a match brings new weather too (reroll), unless the player
   changed it themselves with the weather button (shuffle + choose).
-  Meteor showers and northern lights only show at night: the sky's own clock
-  (js/game.js, 8e) runs day and night whatever the weather.
+  Meteor showers and northern lights are night skies; every other kind is by day.
   The season decides what's possible (no thunderstorms in January, no snow in
   July).
 */

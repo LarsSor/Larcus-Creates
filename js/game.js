@@ -392,29 +392,8 @@
   var MOUNT = rgb(C.mountain), HILL = rgb(C.hill), PINE = rgb(C.pine);
   var CLOUD = [255, 255, 255], CLOUDS = 0.68, WX = { key: 'sunny' }, CAP = SNOW;
   // This visit's weather (js/weather.js) recolours the sky, clouds and land before a match paints its tiles.
-  // The sky runs day and night whatever the weather (8e), so each weather has a day look and a night look.
-  // Meteors and northern lights are night weathers: by day their sky is a clear one. Any other weather at night:
-  // its sky gone deep blue, its clouds dark, the moon as bright as its sun would be, and stars where it's clear.
-  function dayOf(W) {
-    if (!W.stars) return W;
-    if (!W.day) { W.day = {}; for (var f in W) if (f !== 'day' && f !== 'night') W.day[f] = W[f]; W.day.stars = false;
-      W.day.sky = ['#3d7fd6', '#bfe6ff']; W.day.cloud = '#ffffff'; W.day.clouds = 0.78; W.day.land = 1; W.day.sun = 1; W.day.warm = 0.4; }
-    return W.day;
-  }
-  function nightOf(W) {
-    if (W.stars) return W;
-    if (!W.night) {
-      var N = W.night = {}, f, sun = Math.min(1, W.sun == null ? 1 : W.sun);
-      for (f in W) if (f !== 'day' && f !== 'night') N[f] = W[f];
-      function hx(c) { return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''); }
-      N.sky = [hx(mix3(rgb(W.sky[0]), [5, 9, 28], 0.84)), hx(mix3(rgb(W.sky[1]), [27, 41, 72], 0.8))];
-      N.cloud = hx(mix3(rgb(W.cloud), [42, 53, 80], 0.72));
-      N.stars = true; N.starK = clamp((sun - 0.1) * 1.3, 0, 1); N.sun = sun * 0.9; N.warm = Math.min(W.warm == null ? 0.3 : W.warm, 0.22);
-    }
-    return W.night;
-  }
-  // Sets the colours (sky, clouds, land) for one look of a weather.
-  function paint(W, night) {
+  // Sets the colours (sky, clouds, land) for a weather.
+  function paint(W) {
     var k = W.land, tt = W.tint, tc = tt ? rgb(tt[0]) : null;
     function dim(c) {
       var v = rgb(c);
@@ -425,14 +404,10 @@
     MOUNT = dim(C.mountain); HILL = W.snowy ? rgb('#d3dde9') : dim(C.hill); PINE = dim(C.pine); CAP = dim('#eef4ff');
     GRASS = W.snowy ? rgb('#eef4ff') : W.icy ? rgb('#d2ebf8') : dim(C.grass);
     GRASS_D = W.snowy ? rgb('#c3d0e2') : W.icy ? rgb('#9cc3dc') : dim(C.grassDark);
-    if (night && W !== WX) {   // moonlight: the land dark and blue
-      var nd = function (c) { return [c[0] * 0.4, c[1] * 0.44, c[2] * 0.6]; };
-      MOUNT = nd(MOUNT); HILL = nd(HILL); PINE = nd(PINE); CAP = nd(CAP);
-    }
   }
   function applyWeather() {
     WX = window.MinedDay ? MinedDay.weather() : { key: 'clear', sky: C.sky, clouds: 0.68, cloud: '#ffffff', land: 1 };
-    paint(dayOf(WX), false);   // the tiles' grass is always the day colour; night darkens it as it's drawn (drawNightLand)
+    paint(WX);
     // The clear column behind the home screen's logo (css: #logo is min(380px, 50vw) wide).
     CALM = Math.ceil(Math.min(190, (window.innerWidth || 1280) * 0.25) / S) + 16;
     BD = null;   // the sky's layers are made again for this weather (8c)
@@ -2331,7 +2306,6 @@
     drawBackdrop(g, t, AT);
     var vis = drawTiles(g);
     drawGrassChange(g);
-    drawNightLand(g);
     drawTrees(g);
     var P = match.players;
     P.forEach(function (p) { drawHeadgear(g, p); });
@@ -2370,12 +2344,6 @@
   var home = null, fade = null, glowKey = null, glowA = { daily: 0, ranked: 0, quick: 0, friends: 0 };
   var HILLS = 64;   // world pixels above the grass the mountains reach: the tagline stays above them
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // The sky's clock (8e), set before the first home screen is made.
-  var DAY_LEN = 240000;   // ms for a whole day and night
-  // The day's phase: 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight (6 am, noon, 6 pm, midnight on the player's clock).
-  var CLOCK = (function () { var d = new Date(); return { ph: (d.getHours() + d.getMinutes() / 60 - 6) / 24 + 1, at: performance.now() }; })();
-  var FF = null, DS = null;
-  DS = dayState(performance.now());
   function homeCam() { return -Math.round(PH * 0.52); }
   // A stand-in "match" with no round, just two miners waiting in their cages.
   function makeHome(newWeather, crossfade) {
@@ -2384,7 +2352,6 @@
     world = makeWorld((Math.random() * 1e9) | 0); world.fresh = true;
     WXT = null; if (newWeather) RAINBOW = null;
     applyWeather(); tiles.clear(); weatherLine();
-    if (WX.stars && DS.nk < 0.85) fastForward(0.62);   // a night weather (meteors, northern lights): it's night
     var m = { id: -1, home: true, local: false, round: null, state: 'home', t: 0, fx: [], pops: [], shows: [], streaks: [], flash: 0, shake: 0, banner: null };
     m.players = [makePlayer(0, '', false), makePlayer(1, '', true)];
     home = { m: m, rise: null };
@@ -2480,13 +2447,9 @@
   function mix3(a, b2, t) { return [lerp(a[0], b2[0], t), lerp(a[1], b2[1], t), lerp(a[2], b2[2], t)]; }
   function canvasOf(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-  // ---- The sky's layers, made once per weather and screen size: a day look, and a night look (BD.night) ----
+  // ---- The sky's layers, made once per weather and screen size ----
   function buildBackdrop() {
-    paint(nightOf(WX), true); var nb = buildSky(nightOf(WX), true);
-    paint(dayOf(WX), false); var db = buildSky(dayOf(WX), false);
-    db.night = nb; return db;
-  }
-  function buildSky(WP, night) {
+    var WP = WX, night = !!WX.stars;
     var W = PW + PAR_M * 2, H = PH + 24, XL = -Math.ceil(PW / 2) - PAR_M, YT = -PH - 8;   // column 0 is world x XL, row 0 is world y YT
     var warm = WP.warm == null ? 0.3 : WP.warm, sunK = WP.sun == null ? 1 : WP.sun, starP = 0.006 * (WP.starK == null ? 1 : WP.starK);
     var WARM = night ? [70, 86, 140] : [255, 222, 176];
@@ -2513,7 +2476,7 @@
         }
       }
     });
-    // The sun (the moon at night) is drawn each frame (drawSuns), wherever the day has got to; this is how bright it is.
+    // The sun (the moon at night) is drawn each frame as it drifts across the sky (drawSuns); this is how bright it is.
     var side = hash(world.seed, 3, 17) < 0.5 ? -1 : 1;
     var sun = { R: night ? 5 : 7, night: night, k: sunK > 0.02 ? sunK : 0, side: side };
 
@@ -2613,47 +2576,26 @@
       grass: [GRASS, GRASS_D], pine: PINE, layers: [sky, farClouds, mountains, nearClouds, hills] };
   }
   // Drawn first, behind the tiles, whenever any sky is on screen. T: the clock for drifting and twinkling (still with reduced motion).
-  // Day and night looks are blended by the day's clock (8e); at sunrise and sunset a glowing sky comes in between,
-  // and the mountains and hills turn to soft violet silhouettes. While the weather is changing the old sky is drawn
-  // first and the new one comes in over it, layer by layer.
+  // While the weather is changing (8e) the old sky is drawn first and the new one comes in over it, layer by layer.
   function drawBackdrop(g, t, T) {
     if (camY > 16) return;
     if (!BD || BD.pw !== PW || BD.ph !== PH) BD = buildBackdrop();
-    var X = WXT, k = WK, O = X ? X.bd : null, mv = !!O && !X.still, dir = wdir(WX), D = DS, nk = D.nk;   // (the old layers still fit well enough if the window was resized meanwhile)
+    var X = WXT, k = WK, O = X ? X.bd : null, mv = !!O && !X.still, dir = wdir(WX);   // (the old layers still fit well enough if the window was resized meanwhile)
     var aSky = O ? ramp(k, 0.12, 0.85) : 1, aLand = O ? ramp(k, 0.2, 0.9) : 1;
     var aOut = O ? 1 - ramp(k, mv ? 0.35 : 0.05, mv ? 0.85 : 0.7) : 0, aIn = O ? ramp(k, mv ? 0.05 : 0.25, mv ? 0.5 : 0.9) : 1;   // (moving fronts stay solid)
     // A front: the old clouds blow away downwind, faster and faster, as the new ones sweep in from upwind.
     var sOut = mv ? dir * k * k * PW * 0.8 : 0, sIn = mv ? -dir * (1 - k) * (1 - k) * PW * 0.8 : 0;
-    // How strong the sun is, while changing too: a grey day gets a dull sunset, a clear one a blazing sky.
-    var sunK = O ? lerp(O.sun.k, BD.sun.k, aSky) : BD.sun.k, glow = D.tw * (0.12 + 0.88 * Math.min(1, sunK));
     if (camY < BD.yt + 4) {
-      [O, BD].forEach(function (B, n) {
-        if (!B) return;
-        var a = n && O ? aSky : 1, h = BD.yt - camY + 4;
-        g.globalAlpha = a; g.fillStyle = B.top; g.fillRect(0, 0, PW, h);
-        if (nk > 0.004) { g.globalAlpha = a * nk; g.fillStyle = B.night.top; g.fillRect(0, 0, PW, h); }
-      });
-      g.globalAlpha = 1;
+      g.fillStyle = O ? O.top : BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4);
+      if (O) { g.globalAlpha = aSky; g.fillStyle = BD.top; g.fillRect(0, 0, PW, BD.yt - camY + 4); g.globalAlpha = 1; }
     }
     function lay(B, i, o, a, shift) {
-      var L = B.layers[i], N = B.night.layers[i], x = B.xl - camX + o[0], y = B.yt - camY + o[1];
-      if (L.clouds) {   // the day clouds give way to the night ones (the same clouds, darker); both keep drifting
-        var tk = glow > 0.01 ? { kind: D.kind, a: glow } : null;   // at sunset (and sunrise) they catch the glow
-        drawClouds(g, L, o, T, B.wx, shift, a * Math.min(1, 2 * (1 - nk)), tk);
-        drawClouds(g, N, o, T, B.wx, shift, a * Math.min(1, 2 * nk), tk);
-        return;
-      }
+      var L = B.layers[i];
+      if (L.clouds) { drawClouds(g, L, o, T, B.wx, shift, a); return; }
       if (a <= 0.004) return;
-      if (nk < 0.996) { g.globalAlpha = a; g.drawImage(L, x, y); }
-      if (nk > 0.004) { g.globalAlpha = a * (nk < 0.996 ? nk : 1); g.drawImage(N, x, y); }
-      if (glow > 0.004 && (i === 2 || i === 4)) {
-        var key = D.kind + i;
-        if (!L.tint || L.tint.key !== key) L.tint = { key: key, c: tinted(L, D.kind === 'dusk' ? (i === 2 ? 'rgba(118,78,150,.62)' : 'rgba(52,34,66,.6)') : (i === 2 ? 'rgba(196,140,176,.55)' : 'rgba(86,58,92,.5)')) };
-        g.globalAlpha = a * glow * 0.85; g.drawImage(L.tint.c, x, y);
-      }
-      g.globalAlpha = 1;
-      if (i === 0 && nk > 0.004) B.night.stars.forEach(function (st) {   // twinkling stars, each at its own pace
-        var sa = a * nk * st[2] * (REDUCED ? 0.7 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(T * st[4] + st[3])));
+      g.globalAlpha = a; g.drawImage(L, B.xl - camX + o[0], B.yt - camY + o[1]); g.globalAlpha = 1;
+      if (i === 0) B.stars.forEach(function (st) {   // twinkling stars, each at its own pace
+        var sa = a * st[2] * (REDUCED ? 0.7 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(T * st[4] + st[3])));
         g.fillStyle = 'rgba(255,255,255,' + sa.toFixed(2) + ')'; g.fillRect(st[0] - camX + o[0], st[1] - camY + o[1], 1, 1);
       });
     }
@@ -2661,14 +2603,11 @@
       var o = lo(i), far = i === 1 ? 0.55 : 1, land = i === 2 || i === 4;
       if (O) lay(O, i, o, i === 0 || land ? 1 : aOut, sOut * far);
       lay(BD, i, o, !O ? 1 : i === 0 ? aSky : land ? aLand : aIn, sIn * far);
-      if (i === 0) {
-        if (glow > 0.004) { g.globalAlpha = glow; g.drawImage(duskLayer(D.kind), BD.xl - camX + o[0], BD.yt - camY + o[1]); g.globalAlpha = 1; }   // the sky aglow
-        drawSuns(g, o, sunK, O ? lerp(O.night.sun.k, BD.night.sun.k, aSky) : BD.night.sun.k);
-      }
-      if (i === 1 && nk > 0.004) {   // the northern lights hang in front of the far clouds, behind the mountains (only after dark)
+      if (i === 0) drawSuns(g, o, O, aSky);
+      if (i === 1) {   // the aurora hangs in front of the far clouds, behind the mountains
         var at = REDUCED ? 0 : t;
-        if (O && O.wx.aurora) { g.globalAlpha = nk * (1 - ramp(k, 0, 0.4)); drawAurora(g, at); }
-        if (WX.aurora) { g.globalAlpha = nk * (O ? ramp(k, 0.3, 1) : 1); drawAurora(g, at); }
+        if (O && O.wx.aurora) { g.globalAlpha = 1 - ramp(k, 0, 0.4); drawAurora(g, at); }
+        if (WX.aurora) { g.globalAlpha = O ? ramp(k, 0.3, 1) : 1; drawAurora(g, at); }
         g.globalAlpha = 1;
       }
       if (i === 2) drawRainbow(g, o);
@@ -2676,8 +2615,7 @@
   }
   // A layer of clouds drifting with its weather's wind (far ones slowest), wrapping round off-screen; each fades out near the logo.
   // Each layer keeps its own drift, so a change of wind never makes a cloud jump. shift and a: a front passing (8e).
-  // tk: the sunset (or sunrise) glow they're lit by, {kind, a}.
-  function drawClouds(g, L, o, T, W, shift, a, tk) {
+  function drawClouds(g, L, o, T, W, shift, a) {
     if (L.lt == null) { L.lt = T; L.run = 0; }
     var dt = clamp(T - L.lt, 0, 0.1), windy = W.gusts || W.key === 'windy'; L.lt = T;
     L.run += dt * L.speed * (windy ? 3 : 1) * (W.gusts ? gustK(T) : 1) * wdir(W);
@@ -2688,52 +2626,28 @@
       var sx = Math.round(cx - cl.ox - camX + o[0]);
       if (sx > PW || sx + cl.c.width < 0) return;
       g.globalAlpha = Math.min(1, fade);
-      g.drawImage(cl.c, sx, cl.y - camY + o[1]);
-      if (tk) {
-        if (!cl.tn || cl.tn.k !== tk.kind) cl.tn = { k: tk.kind, c: tinted(cl.c, tk.kind === 'dusk' ? 'rgba(255,128,96,.62)' : 'rgba(255,172,178,.58)') };
-        g.globalAlpha = Math.min(1, fade) * tk.a * 0.85; g.drawImage(cl.tn.c, sx, cl.y - camY + o[1]);
-      }
-      g.globalAlpha = 1;
+      g.drawImage(cl.c, sx, cl.y - camY + o[1]); g.globalAlpha = 1;
     });
   }
 
-  /* ================= 8e. The day's clock, and changing the weather ================= */
+  /* ================= 8e. Changing the weather ================= */
   /*
-    The sky keeps its own time, whatever the weather: a whole day goes by in 4 minutes. The sun comes up behind
-    the mountains on the left, red at first, climbs over the mine and goes down on the right through a glowing
-    sunset; the stars come out and the moon makes the same trip through the night. A visit starts at the
-    real time of day where the player is (half past nine at night: the moon is up). Meteor showers and
-    northern lights only show after dark: picking one by day fast-forwards to nightfall.
+    Each weather keeps its own sky: meteor showers and northern lights are at night, the rest by day.
+    The sun (or the moon) drifts slowly across the sky, over the mine and back, but never sets.
     The weather button changes the weather over smoothly instead of cutting:
     - a front comes through: the old clouds blow off downwind as the new ones sweep in.
     - rain and snow thin out a drop at a time, the new kind starts as a few and builds up;
       snow settles on the grass a pixel at a time (and melts the same way); fog and haze roll in.
     - a storm opens with a first big strike, a twister touches down (and lifts back up),
       and when rain clears to sunshine a rainbow comes out for a little while.
-    With reduced motion the sun and moon hold still, and a change is a short, still cross-fade.
+    With reduced motion the sun holds still, and a change is a short, still cross-fade.
   */
-  var WXT = null, WK = 1, RAINBOW = null, DUSK = null;
-  function dayPh(now) {
-    if (FF) {
-      var u = (now - FF.at) / FF.dur;
-      if (u < 1) return lerp(FF.from, FF.to, smooth(clamp(u, 0, 1)));
-      CLOCK = { ph: FF.to, at: now }; FF = null;
-    }
-    return CLOCK.ph + (REDUCED ? 0 : (now - CLOCK.at) / DAY_LEN);
-  }
-  // Run the clock forward to the next time it's ph (0..1), quickly, or at once.
-  function fastForward(ph, quick) {
-    var now = performance.now(), p = dayPh(now), to = Math.floor(p) + ph;
-    if (to <= p) to += 1;
-    if (quick) FF = { from: p, to: to, at: now, dur: REDUCED ? 600 : 3000 };
-    else { FF = null; CLOCK = { ph: to, at: now }; }
-    DS = dayState(now);
-  }
-  // Where the day has got to: e how high the sun is (-1..1), nk how dark (0 day .. 1 night),
-  // tw how much sunset (or sunrise) glow, kind 'dusk' or 'dawn'.
+  var WXT = null, WK = 1, RAINBOW = null, DS = null;
+  var DRIFT = 420000, DRIFT0 = Math.random();   // ms for the sun to go across and back; where it starts
+  // th: the sun's (or moon's) angle on its path; nk: how dark it is (0 day, 1 night), while changing too.
   function dayState(now) {
-    var ph = dayPh(now), th = ph * Math.PI * 2, e = Math.sin(th);
-    return { ph: mod(ph, 1), th: th, e: e, nk: 1 - ramp(e, -0.26, 0.08), tw: 1 - ramp(Math.abs(e + 0.05), 0.05, 0.36), kind: Math.cos(th) > 0 ? 'dawn' : 'dusk' };
+    var u = DRIFT0 + (REDUCED ? 0 : now / DRIFT);
+    return { th: Math.PI / 2 + 1.1 * Math.sin(u * Math.PI * 2), nk: WXT ? lerp(WXT.wx.stars ? 1 : 0, WX.stars ? 1 : 0, ramp(WK, 0.2, 0.9)) : WX.stars ? 1 : 0 };
   }
   function ramp(k, a, b) { return smooth(clamp((k - a) / (b - a), 0, 1)); }
   function wdir(W) { var f = W.fall && W.fall[W.fall.length - 1]; return f && f.drift ? (f.drift > 0 ? 1 : -1) : 1; }
@@ -2745,40 +2659,19 @@
     var from = BD, before = WX;
     MinedDay.choose(key); applyWeather(); tiles.clear(); weatherLine();
     WXT = { bd: from, wx: before, at: performance.now(), dur: REDUCED ? 500 : 2000, still: REDUCED };
-    if (WX.stars && DS.nk < 0.85) fastForward(0.62, true);   // a night weather: on to nightfall
     var wasWet = !!(before.puddles || before.key === 'hail' || before.key === 'ice');
-    RAINBOW = !REDUCED && wasWet && !WX.fall && !WX.stars && (WX.sun || 0) >= 0.9 && DS.e > 0.12 ? { at: WXT.at + WXT.dur * 0.45 } : null;
+    RAINBOW = !REDUCED && wasWet && !WX.fall && !WX.stars && (WX.sun || 0) >= 0.9 ? { at: WXT.at + WXT.dur * 0.45 } : null;
   }
   function wxStep(now) {
     if (WXT && now - WXT.at >= WXT.dur) WXT = null;
     WK = WXT ? clamp((now - WXT.at) / WXT.dur, 0, 1) : 1;
     DS = dayState(now);
   }
-  // How dark it is (0 day, 1 night) and how much light comes down the shafts.
-  function nightK() { return DS.nk; }
-  function liteOf(W) { return 0.35 + Math.min(1, W.sun == null ? 1 : W.sun) * 0.65; }
-  function skyLite() {
-    var l = WXT ? lerp(liteOf(dayOf(WXT.wx)), liteOf(dayOf(WX)), ramp(WK, 0.2, 0.9)) : liteOf(dayOf(WX));
-    return lerp(l, Math.min(l, 0.5), DS.nk);
-  }
+  // How dark it is (0 day, 1 night) and how much light comes down the shafts, while changing too.
+  function nightK() { return DS ? DS.nk : WX.stars ? 1 : 0; }
+  function liteOf(W) { return W.stars ? 0.5 : 0.35 + Math.min(1, W.sun == null ? 1 : W.sun) * 0.65; }
+  function skyLite() { return WXT ? lerp(liteOf(WXT.wx), liteOf(WX), ramp(WK, 0.2, 0.9)) : liteOf(WX); }
 
-  // A copy of a layer washed with a colour (only where the layer has pixels).
-  function tinted(L, col) {
-    var c = canvasOf(L.width, L.height), g2 = c.getContext('2d');
-    g2.drawImage(L, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, L.width, L.height);
-    return c;
-  }
-  // The sky at dusk (or dawn), the same size as the backdrop's layers.
-  function duskLayer(kind) {
-    var key = kind + BD.w + 'x' + BD.h;
-    if (DUSK && DUSK.key === key) return DUSK.c;
-    var c = canvasOf(BD.w, BD.h), g2 = c.getContext('2d'), gr = g2.createLinearGradient(0, -210 - BD.yt, 0, -BD.yt);
-    var stops = kind === 'dusk' ? [[0, '#1b1c48'], [0.4, '#40306c'], [0.68, '#a84f7c'], [0.86, '#f5874e'], [1, '#ffc26a']]
-                                : [[0, '#2a3878'], [0.45, '#6f68a6'], [0.74, '#e79cab'], [0.9, '#ffcd96'], [1, '#fff0c2']];
-    stops.forEach(function (s2) { gr.addColorStop(s2[0], s2[1]); });
-    g2.fillStyle = gr; g2.fillRect(0, 0, BD.w, BD.h);
-    DUSK = { key: key, c: c }; return c;
-  }
   // The sun or moon: a soft glow and a pixel disc (the moon a crescent). red: how far into a sunset (or sunrise) it is.
   function drawSun(g, x, y, R, night, a, red, o) {
     if (a <= 0.01) return;
@@ -2795,29 +2688,31 @@
       g.fillRect(sx + dx, sy + dy, 1, 1);
     }
   }
-  // Where the sun (or moon, half a day behind it) is at angle th: up from behind the mountains on the left,
-  // over the mine, down on the right. Its height is how far there is to the top of the home screen.
+  // Where the sun (or moon) is at angle th on its path: a wide arc over the mine, well clear of the mountains.
   function skyPos(th) {
     var XR = Math.min(PW / 2 - 24, Math.max(CALM + 50, PW * 0.36)), x = -Math.cos(th) * XR;
-    var hz = 4 - mountH(Math.round(x)), YR = Math.max(40, -homeCam() - 30 + hz);   // (it touches the mountain tops just as it sets)
+    var hz = 4 - mountH(Math.round(x)), YR = Math.max(40, -homeCam() - 30 + hz);
     return { x: x, y: hz - Math.sin(th) * YR };
   }
-  // The sun and the moon, where the day has got to. They're drawn behind the clouds and mountains, so they set
-  // behind them. sk, mk: how bright each is in this weather (a storm hides both).
-  function drawSuns(g, o, sk, mk) {
-    var D = DS, P = skyPos(D.th), red = 1 - ramp(D.e, 0.02, 0.42);
-    drawSun(g, P.x, P.y, 7 + red * 1.5, false, Math.max(sk, red * Math.min(0.6, sk * 2)) * clamp((D.e + 0.16) / 0.12, 0, 1), red, o);
-    var M = skyPos(D.th + Math.PI);
-    drawSun(g, M.x, M.y, 5, true, mk * clamp((0.16 - D.e) / 0.12, 0, 1) * (0.3 + 0.7 * D.nk), 0, o);
+  // The sun (or the moon), drawn behind the clouds and mountains. Changing between a day and a night weather,
+  // one fades out as the other comes; otherwise it brightens or dims as the clouds open or close.
+  function drawSuns(g, o, O, aSky) {
+    var P = skyPos(DS.th), S1 = BD.sun, S0 = O && O.sun;
+    if (S0 && !!S0.night !== !!S1.night) {
+      drawSun(g, P.x, P.y, S0.R, S0.night, S0.k * (1 - aSky), 0, o);
+      drawSun(g, P.x, P.y, S1.R, S1.night, S1.k * aSky, 0, o);
+      return;
+    }
+    drawSun(g, P.x, P.y, S1.R, S1.night, S0 ? lerp(S0.k, S1.k, aSky) : S1.k, 0, o);
   }
   // After rain clears to sunshine: a rainbow on the far side from the sun, in front of the mountains, for a little while.
   function drawRainbow(g, o) {
     if (!RAINBOW) return;
     var u = (performance.now() - RAINBOW.at) / 1000;
-    if (u > 22 || !BD.sun.k || DS.nk > 0.5) { if (u > 22) RAINBOW = null; return; }
+    if (u > 22 || !BD.sun.k || BD.sun.night) { if (u > 22) RAINBOW = null; return; }
     var a = clamp(u / 3.5, 0, 1) * (1 - clamp((u - 15) / 7, 0, 1));
     if (a <= 0.004) return;
-    var R0 = Math.round(Math.min(110, PW * 0.3)), cx = (Math.cos(DS.th) >= 0 ? 1 : -1) * (CALM + R0 * 0.8) - camX + o[0], cy = 30 - camY + o[1];
+    var R0 = Math.round(Math.min(110, PW * 0.3)), cx = (skyPos(DS.th).x > 0 ? -1 : 1) * (CALM + R0 * 0.8) - camX + o[0], cy = 30 - camY + o[1];
     var cols = ['255,70,70', '255,150,50', '255,228,70', '90,215,100', '70,150,255', '95,85,220', '165,95,225'];
     g.lineWidth = 1.2;
     for (var b = 0; b < 7; b++) {
@@ -2826,19 +2721,6 @@
     }
     g.strokeStyle = 'rgba(255,255,255,' + (0.06 * a).toFixed(3) + ')'; g.lineWidth = 6;   // a faint brighter sky inside the bow
     g.beginPath(); g.arc(cx, cy, R0 - 11, Math.PI, Math.PI * 2); g.stroke();
-  }
-  // The grass and topsoil under the night sky: darker and bluer (the tiles keep their day colours).
-  function drawNightLand(g) {
-    var nk = DS.nk; if (nk < 0.01 || camY > 8) return;
-    g.globalCompositeOperation = 'multiply';
-    for (var pass = 0; pass < 2; pass++) {
-      g.fillStyle = 'rgba(64,76,138,' + (nk * (pass ? 0.4 : 0.8)).toFixed(3) + ')';
-      for (var x = camX; x < camX + PW; x++) {
-        if (nearShaft(x)) continue;
-        var gy = groundY(x) - camY; g.fillRect(x - camX, gy + (pass ? 4 : 0), 1, 4);
-      }
-    }
-    g.globalCompositeOperation = 'source-over';
   }
   // Snow settling on the grass a pixel at a time (or melting, or the grass darkening for night): the old grass, drawn
   // over the new tiles, goes away bit by bit.
@@ -3033,8 +2915,7 @@
       amp = WX.gusts || WX.key === 'windy' ? 1.1 : 0.55;
       if (WX.gusts) lean = windDir() * Math.max(0, gustK(AT) - 0.8) * 1.8;   // a gust bends them over
     }
-    var pine = WXT ? mix3(WXT.bd.pine, PINE, ramp(WK, 0.2, 0.9)) : PINE;   // the pines change colour with the weather
-    pine = mix3(pine, [pine[0] * 0.35, pine[1] * 0.4, pine[2] * 0.62], DS.nk);   // and darken after dark
+    var pine = WXT ? mix3(WXT.bd.pine, PINE, ramp(WK, 0.2, 0.9)) : PINE;   // the pines darken for night (or brighten) as the weather changes
     var light = css(pine, 1.35), dark = css(pine, 1), trunk = css(WOOD_D, 1);
     function run(x0, x1, y, off, col) {   // pixels x0..x1 of one row, only away from the mine (|x| > 100)
       if (x0 < 101 && x1 > -101) { if (x1 >= 101) x0 = 101; else if (x0 <= -101) x1 = -101; else return; }
@@ -3066,7 +2947,7 @@
     return A;
   }
   // Birds only fly in calm daylight.
-  function birdWeather() { return DS.nk < 0.5 && !WX.lightning && !WX.tornado && ['rain', 'hail', 'blizzard', 'ice', 'sand'].indexOf(WX.key) < 0; }
+  function birdWeather() { return !WX.stars && !WX.lightning && !WX.tornado && ['rain', 'hail', 'blizzard', 'ice', 'sand'].indexOf(WX.key) < 0; }
 
   function updateAmbient(dt, m) {
     if (!HD) return;
@@ -3233,29 +3114,17 @@
     var sky = clamp(-camY, 0, PH);   // sky = screen rows above the grass line
     if (sky <= 0) return;
     if (REDUCED) t = 0;   // reduced motion: the weather holds still (no falling, no flashes)
-    drawGolden(g);
     if (!WXT) { drawWx(g, t, WX, 1, sky); return; }
     // Changing (8e): the old weather dies away as the new one builds up.
     drawWx(g, t, WXT.wx, 1 - ramp(WK, 0, 0.6), sky);
     drawWx(g, t, WX, ramp(WK, 0.3, 0.95), sky, true);
-  }
-  // A warm evening (or rosy morning) light over everything above ground while the sun is low.
-  function drawGolden(g) {
-    if (camY > 8 || !BD) return;
-    var sky = clamp(-camY, 0, PH), sk = WXT ? lerp(WXT.bd.sun.k, BD.sun.k, ramp(WK, 0.12, 0.85)) : BD.sun.k;
-    var gk = DS.tw * (0.3 + 0.7 * Math.min(1, sk));
-    if (gk <= 0.01 || sky <= 0) return;
-    var dusk = DS.kind === 'dusk', gg = g.createLinearGradient(0, 0, 0, sky);
-    gg.addColorStop(0, (dusk ? 'rgba(80,50,150,' : 'rgba(110,100,200,') + (0.55 * gk).toFixed(3) + ')');
-    gg.addColorStop(1, (dusk ? 'rgba(255,120,50,' : 'rgba(255,175,120,') + (0.7 * gk).toFixed(3) + ')');
-    g.globalCompositeOperation = 'soft-light'; g.fillStyle = gg; g.fillRect(0, 0, PW, sky); g.globalCompositeOperation = 'source-over';
   }
   // One weather's effects at a given strength (amt 0..1). arriving: it's the new weather coming in.
   function drawWx(g, t, W, amt, sky, arriving) {
     if (amt <= 0.004) return;
     var i, x, y;
     if (W.tornado) drawTornado(g, t, amt);
-    if (W.meteors) drawMeteors(g, t, sky, amt * DS.nk);   // (only after dark)
+    if (W.meteors) drawMeteors(g, t, sky, amt);
     if (!(REDUCED && match.home)) (W.fall || []).forEach(function (L, li) { drawFall(g, L, li, t, W, amt); });   // reduced motion at home: a still sky
     if (W.puddles || W.prints || W.glints || W.splash) drawGround(g, t, W, amt);
     if (W.haze) {
