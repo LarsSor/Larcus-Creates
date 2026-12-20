@@ -11,7 +11,7 @@ window.THEME = {
   id: 'mining',
   gameTitle: 'MINED',
   subtitle: 'an 8-bit mining game',
-  tagline: 'Name the rare stuff. Drill deeper. Strike it rich.',
+  tagline: 'Think rarer, dig deeper.',
 
   // The world is drawn as chunky pixel art. targetHeight = how many big
   // pixels tall the screen is (smaller number = chunkier pixels).

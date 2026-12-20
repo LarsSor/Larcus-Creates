@@ -15,96 +15,117 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- The game world: behind the home screen and the match alike -->
+  <div id="stage"><canvas id="world"></canvas><canvas id="fxtext" aria-hidden="true"></canvas></div>
   <div id="app">
 
-    <!-- TITLE + MENU -->
+    <!-- HOME: the game's own world (drawn on #world) with the menu over it (js/home.js) -->
     <section id="menu" class="screen active">
-      <canvas id="title-bg" aria-hidden="true"></canvas>
-      <div class="menu-card">
+      <div class="topbar">
+        <div id="account" class="account"></div>
+        <div class="top-right">
+          <span id="top-rank" class="chip"></span>
+          <div id="menu-wallet" class="wallet chip"></div>
+          <button class="chip sound-toggle" title="Sound on/off">Sound: on</button>
+          <button class="chip music-toggle" title="Music on/off">Music: on</button>
+        </div>
+      </div>
+
+      <header class="hero">
         <h1 id="title" class="sr-only">MINED</h1>
-        <canvas id="logo" aria-hidden="true"></canvas>
+        <canvas id="logo" role="img" aria-label="MINED"></canvas>
         <p id="tagline" class="tagline"></p>
         <p id="weather-line" class="weather-line"></p>
-        <div id="account" class="account"></div>
-        <div class="ranked-box">
-          <div id="menu-rank" class="rank-card"></div>
-          <div class="ranked-go">
-            <button id="ranked" class="big ranked">Play Ranked</button>
-            <div class="hint">7 prompts · Dig deeper · a rival at your rank <span class="info" tabindex="0" aria-label="Quiet hours? We&#39;ll match you with a practice miner so you never wait.">i<span class="tip" role="tooltip">Quiet hours? We'll match you with a practice miner so you never wait.</span></span></div>
-          </div>
-        </div>
-        <!-- Today's Daily Mineshaft at a glance, with the leaderboard (js/daily.js) -->
-        <div id="daily-strip" class="daily-strip hidden"></div>
-        <!-- Tournaments with your friends (js/cups.js) -->
-        <div id="cup-strip" class="daily-strip cup-strip hidden"></div>
-        <!-- A live party bracket you're in, or an invite to one (js/party.js) -->
-        <div id="party-strip" class="daily-strip cup-strip party-strip hidden"></div>
-        <div class="casual-title">Casual</div>
+      </header>
 
-        <div class="opt">
-          <label>Opponent <span class="info" tabindex="0" aria-label="Quiet hours? We&#39;ll match you with a practice miner so you never wait.">i<span class="tip" role="tooltip">Quiet hours? We'll match you with a practice miner so you never wait.</span></span></label>
-          <div class="group" data-group="opponent">
+      <div class="home-shade" aria-hidden="true"></div>
+      <nav id="home-menu" class="home-menu" aria-label="Play">
+        <!-- The four ways in: Daily first and biggest -->
+        <div class="home-main">
+          <button id="daily-go" class="daily" data-k="daily"><span id="daily-tag" class="new">new today</span><b data-icon="shaft">Daily</b><span id="daily-sub" class="sub">today's mineshaft · 7 prompts · same for every miner</span></button>
+          <div class="modes">
+            <button id="ranked" class="mode m-ranked" data-k="ranked"><b data-icon="gem">Ranked</b><span id="rank-meta">a rival at your rank</span></button>
+            <button id="quick-go" class="mode m-quick" data-k="quick"><b data-icon="pick">Quick Match</b><span>online 1v1</span></button>
+            <button id="friends-go" class="mode m-friends" data-k="friends"><b data-icon="pals">With Friends</b><span>same screen · cups · parties</span><i id="friends-dot" class="mode-dot hidden" title="Something's waiting for you"></i></button>
+          </div>
+          <!-- Today's Daily Mineshaft at a glance, with the leaderboard (js/daily.js) -->
+          <div id="daily-strip" class="daily-strip hidden"></div>
+        </div>
+
+        <!-- Match options: Quick Match, or two players on one screen -->
+        <div id="step-options" class="step" hidden>
+          <button class="back" data-back>&larr; Back</button>
+          <h3 id="opt-title">Quick Match</h3>
+          <div class="group hidden" data-group="opponent">
             <button data-value="bot" class="sel">Online 1v1</button>
             <button data-value="local">vs Friend (same screen)</button>
           </div>
-        </div>
-
-        <div class="opt">
-          <label>Match</label>
-          <div class="group" data-group="match">
-            <button data-value="daily-7">Daily 7</button>
-            <button data-value="count-8">8 prompts</button>
-            <button data-value="count-12" class="sel">12 prompts</button>
-            <button data-value="count-20">20 prompts</button>
+          <div class="opt">
+            <label>Length</label>
+            <div class="group" data-group="match">
+              <button data-value="daily-7" class="hidden">Daily 7</button>
+              <button data-value="count-8">8 prompts</button>
+              <button data-value="count-12" class="sel">12 prompts</button>
+              <button data-value="count-20">20 prompts</button>
+            </div>
+            <div id="daily-note" class="daily-note hidden"></div>
           </div>
-          <div id="daily-note" class="daily-note hidden"></div>
-        </div>
-
-        <div class="opt">
-          <label>Rules</label>
-          <div class="group" data-group="rules">
-            <button data-value="dig" class="sel">Dig deeper</button>
-            <button data-value="classic">Classic (one answer)</button>
+          <div class="opt">
+            <label>Rules</label>
+            <div class="group" data-group="rules">
+              <button data-value="dig" class="sel">Dig deeper</button>
+              <button data-value="classic">Classic (one answer)</button>
+            </div>
           </div>
-        </div>
-
-        <div class="opt" id="opt-topic">
-          <label>Topics</label>
-          <div class="group" data-group="category">
-            <button data-value="mixed" class="sel">Mixed</button>
-            <button data-value="Food & Drink">Food &amp; Drink</button>
-            <button data-value="Animals & Nature">Animals &amp; Nature</button>
-            <button data-value="Places">Places</button>
-            <button data-value="Pop Culture">Pop Culture</button>
-            <button data-value="Sport">Sport</button>
-            <button data-value="Everyday Stuff">Everyday Stuff</button>
-            <button data-value="Science & History">Science &amp; History</button>
+          <div class="opt" id="opt-topic">
+            <label>Topics</label>
+            <div class="group" data-group="category">
+              <button data-value="mixed" class="sel">Mixed</button>
+              <button data-value="Food & Drink">Food &amp; Drink</button>
+              <button data-value="Animals & Nature">Animals &amp; Nature</button>
+              <button data-value="Places">Places</button>
+              <button data-value="Pop Culture">Pop Culture</button>
+              <button data-value="Sport">Sport</button>
+              <button data-value="Everyday Stuff">Everyday Stuff</button>
+              <button data-value="Science & History">Science &amp; History</button>
+            </div>
           </div>
+          <div class="opt names">
+            <label>Names</label>
+            <input id="name1" class="field" maxlength="14" value="Player 1" aria-label="Your name">
+            <input id="name2" class="field" maxlength="14" value="Player 2" aria-label="Player 2's name">
+          </div>
+          <button id="start" class="go">Find a rival</button>
+          <p class="hint" id="controls-hint"></p>
         </div>
 
-
-        <div class="opt names">
-          <label>Names</label>
-          <input id="name1" class="field" maxlength="14" value="Player 1">
-          <input id="name2" class="field" maxlength="14" value="Player 2">
+        <!-- With Friends: the ways to play together -->
+        <div id="step-friends" class="step" hidden>
+          <button class="back" data-back>&larr; Back</button>
+          <h3>With Friends</h3>
+          <div class="choices">
+            <button data-f="local"><b>Same screen</b><span>two players, one keyboard</span></button>
+            <button data-f="friends"><b>Challenge a friend</b><span>a live 1v1 online</span></button>
+            <button data-f="cup"><b>Tournaments</b><span>a cup over a few days</span></button>
+            <button data-f="party"><b>Party</b><span>a live bracket with a room code</span></button>
+          </div>
+          <!-- Tournaments with your friends (js/cups.js) and a live party you're in (js/party.js) -->
+          <div id="cup-strip" class="daily-strip cup-strip hidden"></div>
+          <div id="party-strip" class="daily-strip cup-strip party-strip hidden"></div>
         </div>
+      </nav>
 
-        <button id="start" class="big">Start</button>
-        <button id="open-shop" class="big alt">Trading Post</button>
-        <div id="menu-wallet" class="wallet center"></div>
-        <p class="press">Press Enter</p>
-        <p class="hint" id="controls-hint"></p>
-        <button class="small sound-toggle" title="Sound on/off">Sound: on</button>
-        <button class="small music-toggle" title="Music on/off">Music: on</button>
-        <p class="legal"><a href="privacy.html" target="_blank">Privacy</a></p>
-      </div>
+      <footer class="home-links">
+        <button id="open-shop">Trading Post</button>
+        <button data-link="board">Leaderboard</button>
+        <button data-link="friends">Friends</button>
+        <button data-link="howto">How to Play</button>
+        <a href="privacy.html" target="_blank">Privacy</a>
+      </footer>
     </section>
 
     <!-- GAME: the prompt on top, the answer box at the bottom, the shared cave world in between -->
     <section id="play" class="screen">
-      <canvas id="world"></canvas>
-      <canvas id="fxtext" aria-hidden="true"></canvas>
-
       <div class="hud">
         <div class="pcard p0" id="card0">
           <div class="pc-top"><span class="pname"></span><span class="pscore">0</span></div>
@@ -178,6 +199,14 @@
     </section>
 
     <!-- Sign in / pick a name (js/cloud.js) -->
+    <div id="howto-modal" class="acct-modal hidden"><div class="acct-box howto-box">
+      <h3>How to play</h3>
+      <p>A prompt appears, like <i>Name a flavour of ice cream</i>. Type an answer and press Enter: your miner digs into the rock and finds a vein, from common <b>Coal</b> up to rare <b>Diamond</b>.</p>
+      <p><b>Dig deeper:</b> each next answer must be rarer than the last. Every vein you bring home adds up, but a less rare answer, a repeat or one your rival already dug caves the tunnel in and you lose the lot.</p>
+      <p><b>Cash out</b> to haul your ore back to the cage before the 30-second clock runs out and the mine comes down. The rarest vein you bank drops your cage deeper.</p>
+      <p><b>Classic</b> rules: one answer per prompt, rarest wins.</p>
+      <div class="row"><button class="big" data-howto="close">Got it</button></div>
+    </div></div>
     <div id="acct-modal" class="acct-modal hidden"><div class="acct-box"><div class="acct-body"></div></div></div>
     <!-- Friends and challenges (js/friends.js) -->
     <div id="friends-modal" class="acct-modal hidden"><div class="acct-box fr-box"><div class="fr-body"></div></div></div>
@@ -211,9 +240,9 @@
   <script src="js/pixel.js"></script>
   <script src="js/sfx.js"></script>
   <script src="js/music.js"></script>
-  <script src="js/title.js"></script>
   <script src="js/judge.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/home.js"></script>
   <script src="js/shop.js"></script>
   <!-- Accounts and cloud saves. If this can't load (offline), you just play as a guest. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

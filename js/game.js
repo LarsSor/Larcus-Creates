@@ -121,11 +121,12 @@
   document.title = T.gameTitle + (T.subtitle ? ' - ' + T.subtitle : '');
   $('#title').textContent = T.gameTitle;
   $('#tagline').textContent = T.tagline;
-  // The weather above the mine for this visit (js/weather.js).
-  (function () {
+  // The weather above the mine right now (js/weather.js): new each visit, and after each match.
+  function weatherLine() {
     var el = $('#weather-line'), w = window.MinedDay && MinedDay.weather();
     if (el && w) el.textContent = 'Above the mine: ' + w.name;
-  })();
+  }
+  weatherLine();
 
   document.querySelectorAll('.group').forEach(function (g) {
     g.addEventListener('click', function (e) {
@@ -172,11 +173,23 @@
   $('#to-menu').addEventListener('click', toMenu);
   $('#quit').addEventListener('click', toMenu);
 
+  // Home and the match share one world, so going between them only moves the UI:
+  // the old screen plays its way out ("exiting") while the new one plays its way in ("entering").
+  var FLOW = { menu: 1, play: 1 };
   function show(id) {
+    var prev = document.querySelector('.screen.active'), el = $('#' + id);
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
-    $('#' + id).classList.add('active');
+    el.classList.remove('exiting');
+    el.classList.add('active');
+    if (prev && prev !== el && FLOW[prev.id] && FLOW[id]) {
+      prev.classList.add('exiting'); el.classList.add('entering');
+      setTimeout(function () { prev.classList.remove('exiting'); }, 520);
+      setTimeout(function () { el.classList.remove('entering'); }, 1500);
+    }
+    if (id === 'menu') focusHome();
     document.dispatchEvent(new CustomEvent('mined:screen', { detail: id }));
   }
+  function focusHome() { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
   // ---- Play statistics (js/stats.js): what gets played, never who or what they typed ----
   function stat(event, props) { if (window.MinedStats) MinedStats.track(event, props); }
   function statMatch(m) {
@@ -232,23 +245,34 @@
       match.ranked.done = true; window.Ranked.record('forfeit', 0, match.ranked.opp);
       if (window.MinedCloud) MinedCloud.finishMatch(match.ticket, { result: 'forfeit', margin: 0, answers: [0, 0, 0, 0, 0] });
     }
-    match = null; show('menu');
+    var old = match;
+    match = null;
+    if (old && world) resurface(old); else if (!home || !world || !world.fresh) makeHome(true, true);
+    show('menu');
   }
   // Your rank on the menu.
   function renderRank() {
-    var R = window.Ranked, box = $('#menu-rank'); if (!R || !box) return;
-    var st = R.state(), k = R.rankOf(st.rating);
-    box.innerHTML = st.games < R.PLACEMENT
-      ? '<div class="rc-name">Unranked</div><div class="rc-sub">' + (R.PLACEMENT - st.games) + ' placement game' + (R.PLACEMENT - st.games === 1 ? '' : 's') + ' left to reveal your rank</div>'
-      : '<div class="rc-name">' + R.badge(st.rating) + '</div>' +
-        '<div class="rank-bar" style="--rc:' + k.color + '"><div style="width:' + Math.round(k.progress * 100) + '%"></div></div>' +
-        '<div class="rc-sub">' + st.rating + ' rating · ' + st.wins + 'W ' + st.losses + 'L' + (st.ties ? ' ' + st.ties + 'T' : '') + '</div>';
+    var R = window.Ranked, meta = $('#rank-meta'), chip = $('#top-rank'); if (!R || !meta) return;
+    var st = R.state(), left = R.PLACEMENT - st.games;
+    if (st.games < R.PLACEMENT) {
+      meta.textContent = left + ' placement game' + (left === 1 ? '' : 's') + ' left';
+      if (chip) chip.textContent = 'Unranked';
+    } else {
+      meta.innerHTML = R.badge(st.rating) + ' · ' + st.rating;
+      if (chip) { chip.innerHTML = R.badge(st.rating) + ' · ' + st.rating; chip.title = st.wins + 'W ' + st.losses + 'L' + (st.ties ? ' ' + st.ties + 'T' : ''); }
+    }
   }
   document.addEventListener('mined:screen', function (e) { if (e.detail === 'menu') renderRank(); });
   document.addEventListener('mined:profile', renderRank);   // signed in or out (js/cloud.js)
   renderRank();
   // The Trading Post (js/shop.js) opens from the menu and the results.
-  window.MinedGame = { show: show, leave: function () { statLeave('menu'); match = null; },
+  window.MinedGame = { show: show, leave: function () { statLeave('menu'); match = null; makeHome(true, true); },
+    // The menu lights up the part of the world a button leads to (js/home.js).
+    highlight: function (k) { glowKey = k || null; },
+    // Have you dug today's Daily 7 on this device yet?
+    dailyDone: function () { return Cos.profile.daily === dailyKey(); },
+    // Where the grass line and the hilltops are on screen, for laying out the menu over the sky.
+    skyline: function () { return { grass: -homeCam() * S, hills: HILLS * S }; },
     // A friendly live match (js/friends.js): { name, mode, id } you sent, or { name, mode, incoming } you accepted.
     startFriend: function (f) { startMatch({ friend: f }); },
     // Today's Daily Mineshaft run (js/daily.js).
@@ -930,9 +954,10 @@
     var parts = ranked ? ['count', '7'] : settings.match.split('-'), fm = null;
     if (friend || cup) { fm = (friend || cup).mode.split(':'); parts = ['count', fm[1]]; }   // 'normal:8:mixed:dig'
     var local = !ranked && !fm && settings.opponent === 'local', daily = !ranked && !fm && parts[0] === 'daily';
-    world = makeWorld((Math.random() * 1e9) | 0);
-    applyWeather();
-    tiles.clear();
+    if (home && home.rise) { home.rise = null; makeHome(true); }   // started on the way back up: skip to the surface
+    var fromHome = !!home && !!world && world.fresh && $('#menu').classList.contains('active'), homeCamY = camY;
+    if (world && world.fresh) world.fresh = false;   // the world behind the menu becomes this match's world
+    else { world = makeWorld((Math.random() * 1e9) | 0); applyWeather(); tiles.clear(); }
     match = {
       id: Math.random(), local: local,
       count: +parts[1] || 12, ri: 0, round: null, daily: daily,
@@ -967,6 +992,11 @@
     match.classic = classic();   // for the statistics
     match.players.push(makePlayer(0, n1, false));
     match.players.push(makePlayer(1, n2, !local));
+    // Coming from the menu: same miners in the same cages, and the camera glides from where it was.
+    if (fromHome) {
+      if (!local) match.players[1].look = home.m.players[1].look;
+      match.blend = { from: homeCamY, at: performance.now(), dur: 900 };
+    }
     for (var i = 0; i < match.count; i++) loadBank(match.deck(i));  // ready by the time the countdown ends
     // During the countdown the cages lower themselves below the grass, ready to dig.
     var t0 = performance.now() + 500;
@@ -1955,7 +1985,7 @@
   }
 
   document.addEventListener('keydown', function (e) {
-    if ($('#menu').classList.contains('active') && e.key === 'Enter' && e.target.tagName !== 'BUTTON') { startMatch(); return; }
+    if ($('#menu').classList.contains('active') && e.key === 'Enter' && e.target.closest && e.target.closest('#step-options') && e.target.tagName === 'INPUT') { startMatch(); return; }
     // Start typing anywhere: the keys go into the answer box.
     if (match && ui && !ui.input.disabled && document.activeElement !== ui.input && e.key.length === 1) ui.input.focus();
   });
@@ -2158,10 +2188,11 @@
     lightImg = lg.createImageData(PW, PH); LB = new Float32Array(PW * PH);
     for (var k = 0; k < PW * PH; k++) { lightImg.data[k * 4] = 7; lightImg.data[k * 4 + 1] = 4; lightImg.data[k * 4 + 2] = 12; }
   }
-  window.addEventListener('resize', function () { if (match) resize(); });
+  window.addEventListener('resize', resize);
   function trackMouse(e) { mouse.x = e.clientX / S; mouse.y = e.clientY / S; mouse.seen = true; }
   $('#play').addEventListener('pointermove', trackMouse);
   $('#play').addEventListener('pointerdown', trackMouse);
+  resize();
 
   function updateCamera(dt) {
     var P = match.players, fy = match.local ? (P[0].s + P[1].s) / 2 : P[0].s, sh = 0;
@@ -2180,6 +2211,11 @@
     if (match.quake > 0.05) sh += match.qy || 0;
     camY = Math.round(fy * PXM + vd) - top - Math.round((visH - top) * T.camera.focusY) + sh;
     camX = -Math.floor(PW / 2) + (match.quake > 0.05 ? match.qx || 0 : 0);
+    if (match.blend) {
+      var bk = clamp((performance.now() - match.blend.at) / match.blend.dur, 0, 1), be = bk * bk * (3 - 2 * bk);
+      camY = Math.round(lerp(match.blend.from, camY, be));
+      if (bk >= 1) match.blend = null;
+    }
   }
 
   var frameNo = 0;
@@ -2198,7 +2234,6 @@
     var now = performance.now();   // same clock as the countdown and answer timers
     var dt = Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
     frameNo++;
-    if ($('#menu').classList.contains('active') && window.Title) window.Title.draw(now / 1000);
     if (match && world && $('#play').classList.contains('active')) {
       match.t += dt;
       if (match.state === 'playing' && match.round && !match.round.reveal) {
@@ -2242,12 +2277,12 @@
       draw(match.t, now, dt);
       match.players.forEach(hud);
       prefetch(now + 8);
-    }
+    } else if (home && world) drawHome(now, dt);
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
 
-  function draw(t, now, dt) {
+  function draw(t, now, dt, atHome) {
     var g = pc;
     g.imageSmoothingEnabled = false;
     g.fillStyle = '#07040c'; g.fillRect(0, 0, PW, PH);
@@ -2266,6 +2301,7 @@
     drawWeather(g, t);
     drawLighting(g, vis, t);
     drawSpeed(g, dt);
+    if (atHome) return;
     P.forEach(function (p) { drawNameTag(g, p); });
     drawPops(g);
     P.forEach(function (p) { drawOffscreen(g, p); });
@@ -2275,6 +2311,80 @@
     drawDanger(t);
     drawLantern(g, t);
   }
+
+  /* ================= 8b. Home: the world at the surface, behind the menu ================= */
+  /*
+    The menu sits over the same world a match is played in: this visit's weather, the
+    headframes, both cages waiting at the top. Picking a mode hands that world to the match,
+    so nothing cuts. Coming back, the cages ride up to the surface, and the weather changes
+    (the old world fades into a fresh one).
+  */
+  var home = null, fade = null, glowKey = null, glowA = { daily: 0, ranked: 0, quick: 0, friends: 0 };
+  var HILLS = 64;   // world pixels above the grass the mountains reach: the tagline stays above them
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function homeCam() { return -Math.round(PH * 0.52); }
+  // A stand-in "match" with no round, just two miners waiting in their cages.
+  function makeHome(newWeather, crossfade) {
+    if (crossfade && world) snapshot();
+    if (newWeather && window.MinedDay && MinedDay.reroll) MinedDay.reroll();
+    world = makeWorld((Math.random() * 1e9) | 0); world.fresh = true;
+    applyWeather(); tiles.clear(); weatherLine();
+    var m = { id: -1, home: true, local: false, round: null, state: 'home', t: 0, fx: [], pops: [], shows: [], streaks: [], flash: 0, shake: 0, banner: null };
+    m.players = [makePlayer(0, '', false), makePlayer(1, '', true)];
+    home = { m: m, rise: null };
+  }
+  // After a match: keep drawing it while the cages come back up, then change the weather.
+  function resurface(old) {
+    old.state = 'home'; old.round = null; old.banner = null; old.shows = []; old.pops = []; old.flash = 0; old.shake = 0; old.quake = 0;
+    old.players.forEach(function (p) { p.mOut = false; p.dropDur = 0; p.vdrop = 0; p.vel = 0; p.rise0 = p.s; p.jamUntil = 0; });
+    home = { m: old, rise: { at: performance.now(), dur: REDUCED ? 1 : 1700 + Math.min(1300, old.players[0].s * 2), from: camY } };
+  }
+  function snapshot() {
+    var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+    c.getContext('2d').drawImage(cv, 0, 0);
+    fade = { img: c, at: performance.now(), dur: REDUCED ? 300 : 1400 };
+  }
+  function drawHome(now, dt) {
+    var saved = match, seen = mouse.seen, m = home.m;
+    match = m; mouse.seen = false;   // the lantern cursor is for underground; the menu has a normal pointer
+    try {
+      m.t += dt;
+      camX = -Math.floor(PW / 2);
+      var R = home.rise;
+      if (R) {
+        var k = clamp((now - R.at) / R.dur, 0, 1), e = k * k * k * (k * (k * 6 - 15) + 10);
+        camY = Math.round(lerp(R.from, homeCam(), e));
+        m.players.forEach(function (p) { p.s = lerp(p.rise0, 0, e); p.vel = 0; });
+        if (k >= 1) { makeHome(true, true); match = home.m; m = home.m; camY = homeCam(); }
+      } else camY = homeCam();
+      updateEffects(dt);
+      draw(m.t, now, dt, true);
+      drawGlow(dt);
+      if (fade) {
+        var fk = clamp((now - fade.at) / fade.dur, 0, 1);
+        pc.globalAlpha = 1 - fk; pc.drawImage(fade.img, 0, 0); pc.globalAlpha = 1;
+        if (fk >= 1) fade = null;
+      }
+    } finally { match = saved; mouse.seen = seen; }
+  }
+  // The menu's hover light: Daily your headframe, Ranked your rival's, Quick Match both cages,
+  // With Friends the miners. Soft, on the smooth overlay canvas.
+  var GLOW = { daily: '255,210,63', ranked: '190,150,255', quick: '140,196,255', friends: '154,216,122' };
+  function drawGlow(dt) {
+    for (var k in glowA) { var goal = glowKey === k ? 1 : 0; glowA[k] = REDUCED ? goal : glowA[k] + (goal - glowA[k]) * Math.min(1, dt * 5); }
+    for (var key in glowA) {
+      var a = glowA[key]; if (a < 0.01) continue;
+      var spots = key === 'daily' ? [[SHAFT_X[0], -40, 46]] : key === 'ranked' ? [[SHAFT_X[1], -40, 46]] :
+        key === 'quick' ? [[SHAFT_X[0], -12, 30], [SHAFT_X[1], -12, 30]] : [[SHAFT_X[0], -14, 22], [SHAFT_X[1], -14, 22]];
+      spots.forEach(function (sp) {
+        var x = (sp[0] - camX) * S, y = (sp[1] - camY) * S, r = sp[2] * S;
+        var gr = ox.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(' + GLOW[key] + ',' + (0.32 * a).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + GLOW[key] + ',0)');
+        ox.fillStyle = gr; ox.fillRect(x - r, y - r, r * 2, r * 2);
+      });
+    }
+  }
+  makeHome(false);
   // The edges of the screen pulse red as the tunnel is about to go.
   function drawDanger(t) {
     var r = match.round, v = viewer(), d = r && !r.reveal ? v.danger || 0 : 0;
@@ -3240,7 +3350,7 @@
   // A little ore chip: a gem in the ore's colour and a number.
   function oreChip(t, n) {
     var R = T.rarity[t];
-    return '<span class="ore" title="' + R.name + '"><i style="background:' + R.color + '"></i>' + n + ' ' + R.name + '</span>';
+    return '<span class="ore" title="' + R.name + '"><i style="background:' + R.color + '"></i>' + n + '<b class="ore-name"> ' + R.name + '</b></span>';
   }
   window.MinedOreChip = oreChip;
   // Ranked: what this match did to your rating and rank.

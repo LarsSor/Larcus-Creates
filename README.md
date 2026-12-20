@@ -271,7 +271,7 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/party.js` | The party strip on the menu, joining with a code, the lobby and the bracket. |
 | `supabase/stats.sql` | Play statistics: the events table, and ready-made reports (listed at the top of the file). |
 | `js/stats.js` | Sends the anonymous play statistics. Only counts on minedgame.ca, not when testing on your computer. |
-| `js/weather.js` | What day it is (Eastern time) and this visit's weather. |
+| `js/weather.js` | What day it is (Eastern time) and this visit's weather (it changes again when you come back up after a match). |
 | `js/judge.js` | The answer checker, shared by the game and the server's referee. |
 | `supabase/functions/referee/` | The referee Edge Function (live 1v1). |
 | `supabase/referee.sql` | The server keeps the books: locks ores, items and rank, and adds the shop, smelter and match-payout functions. |
@@ -281,7 +281,7 @@ In VS Code: install the **Live Server** extension, right-click `index.html` and 
 | `js/pixel.js` | Draws pixel text with those fonts and makes sprites. |
 | `js/sfx.js` | Chiptune sound engine (Web Audio, no files) and the Sound on/off buttons. |
 | `js/music.js` | Background chiptune: "Lantern Light" (menu), "Deep Shaft" (rounds, builds up as the clock runs down) and "Trading Post" (shop), plus the Music on/off buttons. |
-| `js/title.js` | The animated title screen background and the gold MINED logo. |
+| `js/home.js` | The home screen: the menu over the live mine, the gold MINED logo, How to Play. |
 | `js/game.js` | Pixel-art world generator, game rules, the AI rivals, lighting and all drawing. |
 | `tools/make_font.py` | Turns the 5x7 font in `js/font.js` into `css/pixel-font.css`. Run `python tools/make_font.py` after changing the font. |
 | `.github/workflows/pages.yml` | Publishes the game to GitHub Pages when something is merged into `main`. |

@@ -6,7 +6,8 @@
   midnight Eastern. The Daily 7 uses it.
 
   The weather is new each time someone opens MINED: picked at random when the
-  page loads (never the same as their last visit) and kept until they leave.
+  page loads (never the same as their last visit). Coming back up to the
+  surface after a match brings new weather too (reroll).
   The season decides what's possible (no thunderstorms in January, no snow in
   July).
 */
@@ -107,10 +108,18 @@
   var visit = pick(eastern().month, Math.random(), prev);
   try { localStorage.setItem(KEY, visit.key); } catch (e) { /* private mode */ }
 
+  // New weather for when you come back up from a match: never the same as what you went down in.
+  function reroll() {
+    visit = pick(eastern().month, Math.random(), visit.key);
+    try { localStorage.setItem(KEY, visit.key); } catch (e) { /* private mode */ }
+    return visit;
+  }
+
   window.MinedDay = {
     zone: ZONE,
     today: function () { return eastern().day; },
     weather: function () { return visit; },
+    reroll: reroll,
     pick: pick,
     kinds: KINDS
   };
