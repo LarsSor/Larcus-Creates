@@ -118,43 +118,73 @@ button.chip:hover, .topbar .account .small:hover { background: rgba(40, 28, 18, 
 svg.ic { image-rendering: pixelated; flex: none; }
 
 .daily-wrap { display: flex; flex-direction: column; }
-/* A chunky pixel block: warm gold face, a 2px light top edge, a dark 4px bottom edge that squashes to 1px when pressed.
-   The 4px ink outline sits outside the box like the three buttons below, so all four line up at the same width. */
-.daily { --ink: #2a1406; --base: #a4560c; position: relative; width: 100%; padding: 16px 20px 14px; margin: 4px 0 8px; border: 0; border-radius: 0; text-align: center;
-  background: #f7ad2a; color: #2a1406;
-  box-shadow: inset 0 2px 0 0 #ffe39a, 0 4px 0 0 var(--base),
+/* Pixel rivets in the four corners: drawn as background layers so the face colour (--fill) can change on hover. */
+.daily, .mode {
+  background:
+    linear-gradient(var(--rv-hi), var(--rv-hi)) left var(--rv-at) top var(--rv-at) / 2px 2px no-repeat,
+    linear-gradient(var(--rv-hi), var(--rv-hi)) right calc(var(--rv-at) + 2px) top var(--rv-at) / 2px 2px no-repeat,
+    linear-gradient(var(--rv-hi), var(--rv-hi)) left var(--rv-at) bottom calc(var(--rv-at) + 2px) / 2px 2px no-repeat,
+    linear-gradient(var(--rv-hi), var(--rv-hi)) right calc(var(--rv-at) + 2px) bottom calc(var(--rv-at) + 2px) / 2px 2px no-repeat,
+    linear-gradient(var(--rv), var(--rv)) left var(--rv-at) top var(--rv-at) / 4px 4px no-repeat,
+    linear-gradient(var(--rv), var(--rv)) right var(--rv-at) top var(--rv-at) / 4px 4px no-repeat,
+    linear-gradient(var(--rv), var(--rv)) left var(--rv-at) bottom var(--rv-at) / 4px 4px no-repeat,
+    linear-gradient(var(--rv), var(--rv)) right var(--rv-at) bottom var(--rv-at) / 4px 4px no-repeat,
+    var(--fill);
+}
+/* Daily: a brass plaque. Muted gold with a pixel bevel (light top-left, dark bottom-right), riveted corners,
+   and a dark 4px bottom edge that squashes to 1px when pressed. The 4px ink outline sits outside the box
+   like the three slabs below, so all four line up at the same width. */
+.daily { --ink: #2a1406; --base: #6e4210; --fill: #d6a445; --rv: #6b4612; --rv-hi: #f6dc94; --rv-at: 8px;
+  position: relative; width: 100%; padding: 16px 20px 14px; margin: 4px 0 8px; border: 0; border-radius: 0; text-align: center; color: #3b2208;
+  box-shadow: inset 3px 3px 0 0 #f2d27e, inset -3px -3px 0 0 #a2702a, 0 4px 0 0 var(--base),
               0 -4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), -4px 4px 0 0 var(--ink), 4px 4px 0 0 var(--ink), 0 8px 0 0 var(--ink);
-  filter: drop-shadow(0 0 14px rgba(255, 170, 40, .28)); transition: background .12s, transform .05s, box-shadow .05s; }
-.daily:hover, .daily:focus-visible { background: #ffbb3e; outline: none; }
-.daily:focus-visible { filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 10px rgba(255, 230, 150, .7)); }
+  filter: drop-shadow(0 0 12px rgba(230, 170, 60, .22)); transition: transform .05s, box-shadow .05s; }
+.daily:hover, .daily:focus-visible { --fill: #e0b052; }
+.daily:focus-visible { outline: 3px solid #fff3c8; outline-offset: 8px; }
 .daily:active { transform: translateY(3px);
-  box-shadow: inset 0 2px 0 0 #fbd06a, 0 1px 0 0 var(--base),
+  box-shadow: inset 3px 3px 0 0 #b98a3c, inset -3px -3px 0 0 #e8c26a, 0 1px 0 0 var(--base),
               0 -4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), -4px 1px 0 0 var(--ink), 4px 1px 0 0 var(--ink), 0 5px 0 0 var(--ink); }
-.daily b { display: flex; align-items: center; justify-content: center; gap: 14px; font: clamp(30px, 4.4vw, 42px)/1 'Mined Pixel', var(--ui-font); letter-spacing: 4px; text-transform: uppercase; }
+.daily b { display: flex; align-items: center; justify-content: center; gap: 14px; font: clamp(30px, 4.4vw, 42px)/1 'Mined Pixel', var(--ui-font); letter-spacing: 4px; text-transform: uppercase;
+  color: #3b2208; text-shadow: 0 2px 0 rgba(255, 236, 170, .45); }
 .daily b svg { width: .9em; height: .9em; }
-.daily .sub { display: block; margin-top: 6px; font-size: 14px; font-weight: 600; opacity: .8; }
-.daily .new { position: absolute; top: -12px; right: 14px; padding: 2px 9px; font: 11px/16px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase;
-  background: #e8452e; color: #fff; box-shadow: 0 -2px 0 #6a1a10, 0 2px 0 #6a1a10, -2px 0 0 #6a1a10, 2px 0 0 #6a1a10; }
+.daily .sub { display: block; margin-top: 8px; font: 12px/16px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: #4a2c0c; }
+/* NEW TODAY: a little red-brown tag hanging off the top-right rivet on a string, tilted. */
+.daily .new { position: absolute; top: 20px; right: -12px; padding: 3px 8px 2px; font: 11px/16px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase;
+  background: #a63c26; color: #fff0d8; transform: rotate(8deg); transform-origin: calc(100% - 22px) -10px;
+  box-shadow: 0 -2px 0 #561a0e, 0 2px 0 #561a0e, -2px 0 0 #561a0e, 2px 0 0 #561a0e, inset 0 2px 0 rgba(255, 255, 255, .16), 3px 4px 0 rgba(0, 0, 0, .28); }
+.daily .new::before { content: ''; position: absolute; right: 21px; top: -11px; width: 2px; height: 11px; background: #e6d3a8; }   /* the string up to the rivet */
+.daily .new::after { content: ''; position: absolute; right: 20px; top: 2px; width: 4px; height: 3px; background: #561a0e; }       /* the hole it's tied through */
 .daily .new.hidden { display: none; }
 
+/* Ranked / Quick Match / With Friends: dark stone-and-timber slabs nailed up in the mine, each with an inset gem
+   and a thin border and inner glow in that gem's colour (--g). */
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.mode { position: relative; padding: 10px 8px 9px; text-align: center; color: #f4ead8; background: var(--tint); display: flex; flex-direction: column; align-items: center; gap: 3px;
-  --edge: var(--bd); --hi: rgba(255, 255, 255, .12); --lo: rgba(0, 0, 0, .3);
-  box-shadow: 0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge), inset 4px 4px 0 0 var(--hi), inset -4px -4px 0 0 var(--lo);
-  transition: filter .12s; }
-.mode:hover, .mode:focus-visible { filter: brightness(1.25); outline: none; }
-.mode:active { transform: translateY(3px); }
-.mode b { display: flex; align-items: center; gap: 7px; white-space: nowrap; font: 14px/18px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: var(--c); }
-.mode b svg { width: 16px; height: 16px; }
-.mode > span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; opacity: .85; }
-.m-ranked { --c: #dcc4ff; --tint: #4a2c88; --bd: #9a74e4; }
-.m-quick { --c: #b4dcff; --tint: #1e4478; --bd: #5a92dc; }
-.m-friends { --c: #bff0a0; --tint: #22502a; --bd: #5aa652; }
-.mode-dot { position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; background: #ff5a3c; box-shadow: 0 0 6px #ff5a3c; }
+.mode { --fill: #37302b; --rv: #17120f; --rv-hi: #8d8378; --rv-at: 5px; --ga: .45; --edge: #120e0b;
+  position: relative; padding: 10px 8px 9px; text-align: center; color: #f0e2c2; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  box-shadow: inset 0 0 0 2px rgba(var(--g), var(--ga)), inset 3px 3px 0 0 rgba(255, 240, 220, .09), inset -3px -3px 0 0 rgba(0, 0, 0, .38), inset 0 0 14px rgba(var(--g), .14),
+              0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge);
+  transition: transform .1s, box-shadow .12s, background .12s; }
+.mode:hover, .mode:focus-visible { --ga: .9; --fill: #3e3630; transform: translateY(-2px); }
+.mode:focus-visible { outline: 3px solid #fff3c8; outline-offset: 6px; }
+.mode:active { transform: translateY(1px); }
+.mode b { display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 14px/18px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: #f3dc9c; }
+/* The gem sits in a little dark socket. */
+.mode b svg { width: 18px; height: 18px; padding: 2px; background: rgba(0, 0, 0, .4); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, .55), inset -1px -1px 0 rgba(255, 255, 255, .1);
+  filter: drop-shadow(0 0 2px rgba(var(--g), .5)); transition: filter .12s; }
+.mode:hover b svg, .mode:focus-visible b svg { filter: drop-shadow(0 0 4px rgba(var(--g), 1)) brightness(1.25); }
+.mode > span { display: inline-flex; align-items: center; gap: 6px; font: 8px/14px 'Mined Pixel', var(--ui-font); letter-spacing: .5px; text-transform: uppercase; color: #efe2c6; white-space: nowrap; }   /* 8px: the pixel font's own size, crisp */
+.m-ranked { --g: 182, 130, 255; }
+.m-quick { --g: 96, 156, 255; }
+.m-friends { --g: 72, 214, 142; }
+/* Something waiting: a small glowing ember on With Friends. */
+.mode-dot { position: absolute; top: -6px; right: -6px; width: 9px; height: 9px; transform: rotate(45deg);
+  background: radial-gradient(circle at 35% 35%, #fff0c0 0 1px, #ff8a3a 2px, #d8301a 5px, #7a1408 100%);
+  box-shadow: 0 0 6px 2px rgba(255, 96, 40, .65), 0 0 0 1px #3a0a04; animation: ember 2.4s ease-in-out infinite; }
+@keyframes ember { 50% { box-shadow: 0 0 9px 3px rgba(255, 120, 50, .85), 0 0 0 1px #3a0a04; } }
 .mode-dot.hidden { display: none; }
-.daily-status { margin: 8px 0 0; min-height: 18px; text-align: center; font-size: 12.5px; line-height: 18px; color: #efe3d2;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); }
-.daily-status b { color: #ffe9a8; }
+.daily-status { margin: 8px 0 0; min-height: 18px; text-align: center; font: 12px/18px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: #f1e4c6;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+.daily-status b { color: #ffe08a; font-weight: inherit; }
 
 /* Step two: a mode's options, in the same spot as the buttons */
 .step { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; max-height: calc(100dvh - 130px); overflow: auto;
@@ -179,9 +209,9 @@ svg.ic { image-rendering: pixelated; flex: none; }
 .choices b { display: block; font: 14px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; color: #bff0a0; margin-bottom: 3px; }
 .choices span { font-size: 13px; opacity: .8; }
 
-.home-links { position: absolute; z-index: 2; left: 0; right: 0; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; font-size: 12px; }
-.home-links button, .home-links a { padding: 0; background: none; box-shadow: none; color: #eee4f6; opacity: .8; text-decoration: none;
-  text-underline-offset: 3px; text-shadow: 0 1px 2px rgba(0, 0, 0, .75); font-size: 12px; }
+.home-links { position: absolute; z-index: 2; left: 0; right: 0; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; }
+.home-links button, .home-links a { padding: 0; background: none; box-shadow: none; color: #efe2c4; opacity: .85; text-decoration: none;
+  text-underline-offset: 3px; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); font: 10px/16px 'Mined Pixel', var(--ui-font); letter-spacing: 1px; text-transform: uppercase; }
 .home-links button:hover, .home-links a:hover, .home-links button:focus-visible, .home-links a:focus-visible {
   opacity: 1; color: #ffd23f; text-decoration: underline; text-shadow: 0 0 8px rgba(255, 210, 63, .55), 0 1px 2px rgba(0, 0, 0, .75); outline: none; }
 .howto-box { text-align: left; width: min(520px, 92vw); }
@@ -209,7 +239,9 @@ svg.ic { image-rendering: pixelated; flex: none; }
   #menu.exiting .hero, #menu.exiting .home-menu, #menu.exiting .topbar, #menu.exiting .home-links, #menu.exiting .home-shade, #menu.exiting .home-vignette { animation: fadeOut .25s forwards; }
   #menu.entering .hero, #menu.entering .home-menu, #menu.entering .topbar, #menu.entering .home-links, #menu.entering .home-shade, #menu.entering .home-vignette,
   #play.entering .hud, #play.entering .qbar { animation: fadeIn .3s both; }
-  .daily, .mode { transition: none; }
+  .daily, .mode, .mode b svg { transition: none; }
+  .mode:hover, .mode:focus-visible, .mode:active { transform: none; }   /* no lift */
+  .mode-dot { animation: none; }
   .topbar button:active { transform: none; }
 }
 @media (max-width: 640px) {
@@ -218,15 +250,15 @@ svg.ic { image-rendering: pixelated; flex: none; }
   .hero { justify-content: flex-start; padding-top: 52px; }
   .modes { grid-template-columns: 1fr; gap: 12px; }
   .mode { flex-direction: row; justify-content: space-between; padding: 10px 14px; }
-  .daily .sub { font-size: 12px; }
+  .daily .sub { font-size: 10px; line-height: 14px; }
   .home-menu { bottom: 40px; }
   .home-main { gap: 16px; }
-  .home-links { gap: 2px 11px; font-size: 11px; bottom: 9px; }
+  .home-links { gap: 2px 12px; bottom: 9px; }
   .home-shade { height: 64vh; background: radial-gradient(ellipse 95% 60% at 50% 78%, rgba(8, 4, 12, .8) 0%, rgba(8, 4, 12, .5) 50%, rgba(8, 4, 12, 0) 85%); }
   .topbar .acct-name { max-width: 9ch; }
   .wx-chip .wx-name, .tb-label { display: none; }
   .tb-btn { width: 30px; justify-content: center; padding: 0; }
-  .daily-status { font-size: 11.5px; }
+  .daily-status { font-size: 10px; }
   .choices { grid-template-columns: 1fr; }
 }
 @media (max-height: 640px) { .daily .sub, .mode > span { display: none; } .daily.going .sub { display: block; } .home-main { gap: 12px; } .daily-status { margin-top: 4px; } }

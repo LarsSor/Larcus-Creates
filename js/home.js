@@ -21,12 +21,18 @@
     gem:   ['........', '..WCCC..', '.WCCCCC.', 'CCCCCCCC', '.CCCCCD.', '..CCCD..', '...CD...', '........'],
     shaft: ['kkkkkkkk', 'k......k', 'k.kkkk.k', 'k.kWWk.k', 'k.kkkk.k', 'k......k', 'kkkkkkkk', 'k......k'],
     pick:  ['.SSSSS..', 'S.....S.', '.....BS.', '....B..S', '...B....', '..B.....', '.B......', 'B.......'],
-    pals:  ['.YY..YY.', 'YYYYYYYY', '.KK..KK.', '.KK..KK.', 'GGG..GGG', 'GGG..GGG', '.G....G.', '........']
+    pals:  ['.YY..YY.', 'YYYYYYYY', '.KK..KK.', '.KK..KK.', 'GGG..GGG', 'GGG..GGG', '.G....G.', '........'],
+    // The mode slabs' gems: amethyst (Ranked), sapphire (Quick Match), emerald (With Friends). W = the glint.
+    amethyst: ['........', '..WAAA..', '.WAAAAA.', 'AAAAAAAA', '.AAAAAa.', '..AAAa..', '...Aa...', '........'],
+    sapphire: ['........', '..WSSS..', '.WSSSSS.', 'SSSSSSSS', '.SSSSSs.', '..SSSs..', '...Ss...', '........'],
+    emerald:  ['........', '..WEEE..', '.WEEEEE.', 'EEEEEEEE', '.EEEEEe.', '..EEEe..', '...Ee...', '........']
   };
   var ICOL = { W: '#fff3a0', C: '#c9a8ff', D: '#7a4fd0', B: '#a06a33', Y: '#ffd23f', S: '#c8d0da', K: '#f1c27d', G: '#9ad87a', k: '#2a1a0a' };
+  var GEMCOL = { W: '#ffffff', A: '#b783ff', a: '#6a3fc0', S: '#5e9cff', s: '#2a55b8', E: '#46d68c', e: '#1c8a50' };
   document.querySelectorAll('#menu [data-icon]').forEach(function (el) {
     var rows = ICONS[el.getAttribute('data-icon')], out = '';
-    rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] !== '.') out += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02" fill="' + ICOL[r[x]] + '"/>'; });
+    var gem = /amethyst|sapphire|emerald/.test(el.getAttribute('data-icon')), pal = gem ? GEMCOL : ICOL;
+    rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] !== '.') out += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02" fill="' + pal[r[x]] + '"/>'; });
     el.insertAdjacentHTML('afterbegin', '<svg class="ic" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' + out + '</svg>');
   });
 
