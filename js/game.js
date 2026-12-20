@@ -2403,16 +2403,16 @@
     bigger crisper clouds up high, then darker near hills. The tiles keep only
     what's nearest (trees, sheds, headframes, the ground) and leave the sky
     see-through. A match shows the same sky.
-    At home the layers shift a little with the mouse (parallax), and the
+    At home the layers shift with the mouse, near ones most (parallax), and the
     underground gets three depth bands, a few cave pockets, daylight down the
-    shafts, a glow on the deeper ores, and dark rock and timber at the screen
-    edges. Those home-only touches fade out as the camera glides into a match.
+    shafts and a glow on the deeper ores. Those home-only touches fade out as
+    the camera glides into a match.
     It's all scenery: nothing here touches the game.
   */
   var BD = null, HD = null, PAR = null, par = { x: 0, y: 0, tx: 0, ty: 0 };
   var PARALLAX = !REDUCED && !(window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches);
-  // How far each layer may move, in screen pixels: sky, far clouds, mountains, near clouds, hills, the world, the frame.
-  var PAR_PX = [1, 1.5, 2, 3, 4, 5, 6];
+  // How far each layer may move either way, in screen pixels: sky, far clouds, mountains, near clouds, hills, the world.
+  var PAR_PX = [3, 5, 8, 13, 18, 26], PAR_M = 40;   // PAR_M: spare world pixels at the backdrop layers' edges
   if (PARALLAX) {
     window.addEventListener('pointermove', function (e) {
       if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -2421,9 +2421,9 @@
     document.addEventListener('mouseleave', function () { par.tx = 0; par.ty = 0; });
   }
   function parallax(dt) {
-    var k = Math.min(1, dt * 4);
+    var k = 1 - Math.exp(-dt * 3.5);   // eases in and settles softly
     par.x += (par.tx - par.x) * k; par.y += (par.ty - par.y) * k;
-    PAR = PAR_PX.map(function (px) { return [-Math.round(par.x * px / S), -Math.round(par.y * px * 0.6 / S)]; });
+    PAR = PAR_PX.map(function (px) { return [-Math.round(par.x * px / S), -Math.round(par.y * px * 0.45 / S)]; });
   }
   // A layer's offset from the world (layer 5), which the camera already carries.
   function lo(i) { return PAR ? [PAR[i][0] - PAR[5][0], PAR[i][1] - PAR[5][1]] : [0, 0]; }
@@ -2432,7 +2432,7 @@
 
   // ---- The sky's layers, made once per weather and screen size ----
   function buildBackdrop() {
-    var W = PW + 24, H = PH + 16, XL = -Math.ceil(PW / 2) - 12, YT = -PH;   // column 0 is world x XL, row 0 is world y YT
+    var W = PW + PAR_M * 2, H = PH + 24, XL = -Math.ceil(PW / 2) - PAR_M, YT = -PH - 8;   // column 0 is world x XL, row 0 is world y YT
     var night = !!WX.stars, warm = WX.warm == null ? 0.3 : WX.warm, sunK = WX.sun == null ? 1 : WX.sun;
     var WARM = night ? [70, 86, 140] : [255, 222, 176];
     function skyAt(y) {   // the sky's colour at world height y: a soft gradient, warmer by the horizon
@@ -2569,7 +2569,7 @@
     });
   }
 
-  // ---- The home screen's underground and frame, made once per world and screen size ----
+  // ---- The home screen's underground, made once per world and screen size ----
   function glowSprite(rgb3) {
     var c = canvasOf(32, 32), g2 = c.getContext('2d'), gr = g2.createRadialGradient(16, 16, 0, 16, 16, 16);
     gr.addColorStop(0, 'rgba(' + rgb3 + ',.55)'); gr.addColorStop(0.4, 'rgba(' + rgb3 + ',.18)'); gr.addColorStop(1, 'rgba(' + rgb3 + ',0)');
@@ -2580,7 +2580,7 @@
     var cy = homeCam(), cx = -Math.floor(PW / 2), D = PH + cy;   // D: how deep the underground goes on screen at home
     // Where the menu buttons sit, in world pixels: kept calm (no pockets or glows behind them).
     var el = document.getElementById('home-menu'), r = el && el.getBoundingClientRect();
-    var menu = r && r.width ? { x0: r.left / S + cx - 6, x1: r.right / S + cx + 6, y0: r.top / S + cy - 6 } : { x0: -170, x1: 170, y0: Math.round(D * 0.25) };
+    var mm = PARALLAX ? Math.ceil(PAR_PX[5] / S) + 6 : 6, menu = r && r.width ? { x0: r.left / S + cx - mm, x1: r.right / S + cx + mm, y0: r.top / S + cy - 6 } : { x0: -170, x1: 170, y0: Math.round(D * 0.25) };
     var b1 = Math.round(D * 0.3), b2 = Math.round(D * 0.62);
 
     // A few cave pockets in solid rock, out from behind the menu: a dark back wall and a lighter rim.
@@ -2616,26 +2616,7 @@
     });
     pg.putImageData(im, 0, 0);
 
-    // The frame: a dark rocky cliff on the left and a mine timber on the right, cut off by the screen edges.
-    var FW = PW + 12, FH = PH + 12, fr = canvasOf(FW, FH), fg = fr.getContext('2d'), fi = fg.createImageData(FW, FH), fd = fi.data, sc = clamp(PW / 520, 0.55, 1);
-    function fp(x, y, c) { if (x < 0 || x >= FW || y < 0 || y >= FH) return; var q = (y * FW + x) * 4; fd[q] = c[0]; fd[q + 1] = c[1]; fd[q + 2] = c[2]; fd[q + 3] = 255; }
     var x, y;
-    for (y = 0; y < FH; y++) {
-      var ys = Math.floor(y / 3) * 3;   // ledges, three pixels tall
-      var w = Math.round((10 + noise(ys / 26, 0.5, 41) * 14 + Math.max(0, y - FH * 0.7) * 0.12) * sc) + 6;
-      for (x = 0; x < w; x++) fp(x, y, x === w - 1 ? [42, 34, 50] : x === w - 2 ? [27, 21, 32] : hash(x, ys, 42) < 0.08 ? [23, 18, 28] : [14, 10, 18]);
-    }
-    var pw = Math.round(14 * sc) + 6, px0 = FW - pw, beam = Math.round(8 * sc) + 6;
-    for (y = 0; y < FH; y++) for (x = px0; x < FW; x++) fp(x, y, x === px0 ? [44, 30, 20] : (x - px0) % 3 === 2 ? [18, 11, 7] : [26, 17, 11]);     // the post
-    for (y = 0; y < beam; y++) for (x = px0 - Math.round(34 * sc); x < px0; x++) fp(x, y, y === beam - 1 ? [44, 30, 20] : y % 3 === 2 ? [18, 11, 7] : [26, 17, 11]);   // the cap beam
-    // A short brace low on the post, clear of the top bar's buttons.
-    var bx0 = px0, by0 = beam + Math.round(64 * sc), bx1 = px0 - Math.round(22 * sc), by1 = beam + Math.round(26 * sc), steps = Math.max(bx0 - bx1, by0 - by1);
-    for (var k = 0; k <= steps; k++) {
-      var bx = Math.round(lerp(bx0, bx1, k / steps)), by = Math.round(lerp(by0, by1, k / steps));
-      for (var t2 = 0; t2 < 6; t2++) fp(bx + t2, by, t2 === 0 ? [44, 30, 20] : t2 === 3 ? [18, 11, 7] : [26, 17, 11]);
-    }
-    for (y = by1 - 4; y <= by1; y++) for (x = bx1 - 1; x < px0; x++) fp(x, y, y === by1 - 4 ? [44, 30, 20] : [24, 16, 10]);   // a cross-piece from the brace to the post
-    fg.putImageData(fi, 0, 0);
 
     // For the ambient life (8d): cave floors to walk and fly along, and ceilings to drip from, all clear of the menu.
     var yMax = Math.min(Math.round(menu.y0) - 3, D - 4), floorAt = {}, ceil = [];
@@ -2666,7 +2647,7 @@
       if (drips.length < 5 && hash(c[0], c[1], sd + 50) < 0.08 && drips.every(function (o2) { return Math.abs(o2[0] - c[0]) > 28; })) drips.push(c);
     });
 
-    return { pw: PW, ph: PH, seed: world.seed, xl: XL, pockets: pk, frame: fr, menu: menu, b1: b1, b2: b2,
+    return { pw: PW, ph: PH, seed: world.seed, xl: XL, pockets: pk, menu: menu, b1: b1, b2: b2,
       beam: Math.max(24, Math.min(Math.round(D * 0.45), Math.round(menu.y0) + 8)),
       runs: runs, drips: drips, cart0: -10, cart1: 12, liftDepth: clamp((menu.y0 - 6) / PXM, 4, 16) };
   }
@@ -2730,9 +2711,6 @@
       }
     });
     ox.globalAlpha = 1;
-    // The frame at the screen edges, nearest of all.
-    var o = PAR ? PAR[6] : [0, 0];
-    g.globalAlpha = a; g.drawImage(HD.frame, -6 + o[0], -6 + o[1]); g.globalAlpha = 1;
   }
 
   /* ================= 8d. Ambient life: the scenery moving gently ================= */

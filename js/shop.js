@@ -25,7 +25,7 @@
   function walletHtml() { return Cos.profile.ores.map(function (n, t) { return oreChip(t, n); }).join(''); }
   function refreshWallets() {
     $('#shop-wallet').innerHTML = walletHtml();
-    $('#menu-wallet').innerHTML = walletHtml();
+    var mw = $('#menu-wallet'); if (mw) mw.innerHTML = walletHtml();   // (the menu no longer shows the wallet; the Trading Post does)
     var sm = '';
     for (var t = 0; t < 4; t++) {
       var ok = Cos.profile.ores[t] >= Cos.SMELT;
